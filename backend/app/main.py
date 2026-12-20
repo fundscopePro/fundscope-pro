@@ -27,7 +27,7 @@ def health():
 def sources():
     return [
       {"code":"AMFI_MF_NAV", "name":"Association of Mutual Funds in India", "url":settings.amfi_mf_nav_url, "status":"configured", "data_scope":"Mutual fund latest NAV"},
-      {"code":"AMFI_SIF_NAV", "name":"AMFI SIF NAV portal", "url":"https://www.amfiindia.com/sif/latest-nav", "status":"discovery-required", "data_scope":"SIF latest NAV"},
+      {"code":"AMFI_SIF_NAV", "name":"AMFI SIF NAV download", "url":settings.amfi_sif_nav_url, "status":"endpoint-verified-not-integrated", "data_scope":"SIF NAV, plan, option and ISIN"},
       {"code":"MORNINGSTAR", "name":"Morningstar", "url":"https://www.morningstar.com/products/data", "status":"licence-required", "data_scope":"Licensed research data"},
       {"code":"MONEYCONTROL", "name":"Moneycontrol", "url":"https://www.moneycontrol.com/", "status":"permission-or-licence-required", "data_scope":"Market information and news"}
     ]
