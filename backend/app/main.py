@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Header
 from sqlalchemy import select, func
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from .config import settings
 from .db import Base, engine, get_db
@@ -16,6 +17,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Fundscope Pro Data API", version="0.1.0", lifespan=lifespan,
     description="Source-traceable financial data API. No synthetic financial records are generated.")
+app.add_middleware(CORSMiddleware, allow_origins=[x.strip() for x in settings.cors_origins.split(",") if x.strip()], allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type", "X-Ingestion-Key"])
 
 @app.get("/health")
 def health():
@@ -31,7 +33,11 @@ def sources():
     ]
 
 @app.post("/api/v1/ingestion/amfi/mutual-funds")
-async def sync_amfi_mf(db: Session = Depends(get_db)):
+async def sync_amfi_mf(x_ingestion_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    if not settings.ingestion_api_key:
+        raise HTTPException(status_code=503, detail="Ingestion is disabled until INGESTION_API_KEY is configured.")
+    if x_ingestion_key != settings.ingestion_api_key:
+        raise HTTPException(status_code=401, detail="Invalid ingestion key.")
     try:
         body, final_url = await fetch_amfi_nav(settings.amfi_mf_nav_url, settings.request_timeout_seconds, settings.user_agent)
         return ingest_amfi_text(db, body, final_url)
