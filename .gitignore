@@ -1,4 +1,12 @@
-node_modules
-dist
+node_modules/
+dist/
 .env
+.env.*
+!.env.example
 .DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+backend/.venv/
+backend/*.db
