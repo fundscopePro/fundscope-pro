@@ -30,3 +30,14 @@ jobs:
           node-version: "20"
       - run: npm install
       - run: npm run build
+
+  backend-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: false
+          tags: fundscope-api:ci
