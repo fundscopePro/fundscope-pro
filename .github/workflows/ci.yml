@@ -18,6 +18,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - run: DATABASE_URL=sqlite:////tmp/fundscope-ci.db PYTHONPATH=. alembic upgrade head
       - run: PYTHONPATH=. pytest -q
   frontend:
     runs-on: ubuntu-latest
