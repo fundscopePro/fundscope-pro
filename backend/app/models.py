@@ -106,3 +106,23 @@ class RawSourceArchive(Base):
     byte_size: Mapped[int] = mapped_column(Integer)
     storage_key: Mapped[str] = mapped_column(String(500), unique=True)
     parser_version: Mapped[str] = mapped_column(String(40))
+
+
+class DataQualityCheck(Base):
+    __tablename__ = "data_quality_checks"
+    __table_args__ = (
+        Index("ix_data_quality_checks_provider_checked", "provider_code", "checked_at"),
+        Index("ix_data_quality_checks_status", "status"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider_code: Mapped[str] = mapped_column(String(40), index=True)
+    dataset: Mapped[str] = mapped_column(String(80), default="nav")
+    check_type: Mapped[str] = mapped_column(String(60))
+    entity_type: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20))
+    severity: Mapped[str] = mapped_column(String(20))
+    message: Mapped[str] = mapped_column(Text)
+    observed_value: Mapped[str | None] = mapped_column(String(200))
+    expected_value: Mapped[str | None] = mapped_column(String(200))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
