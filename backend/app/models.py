@@ -88,3 +88,21 @@ class IngestionRun(Base):
     records_written: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str | None] = mapped_column(Text)
     source_url: Mapped[str | None] = mapped_column(String(500))
+
+
+class RawSourceArchive(Base):
+    """Immutable metadata for an archived provider response payload."""
+    __tablename__ = "raw_source_archives"
+    __table_args__ = (
+        UniqueConstraint("provider_code", "content_sha256", name="uq_raw_archive_provider_hash"),
+        Index("ix_raw_archive_retrieved_at", "retrieved_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider_code: Mapped[str] = mapped_column(String(40), index=True)
+    dataset: Mapped[str] = mapped_column(String(80), index=True)
+    source_url: Mapped[str] = mapped_column(String(500))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(500), unique=True)
+    parser_version: Mapped[str] = mapped_column(String(40))
