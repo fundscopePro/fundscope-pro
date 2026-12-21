@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from sqlalchemy import (
     Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
@@ -48,8 +48,8 @@ class SchemeIdentifier(Base):
     scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="CASCADE"), index=True)
     identifier_type: Mapped[str] = mapped_column(String(30))
     identifier_value: Mapped[str] = mapped_column(String(120), index=True)
-    valid_from: Mapped[datetime | None] = mapped_column(Date)
-    valid_to: Mapped[datetime | None] = mapped_column(Date)
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
     scheme: Mapped[FundScheme] = relationship(back_populates="identifiers")
 
 
@@ -62,7 +62,7 @@ class NavObservation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id"), index=True)
     provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id"), index=True)
-    effective_date: Mapped[datetime] = mapped_column(Date, index=True)
+    effective_date: Mapped[date] = mapped_column(Date, index=True)
     nav: Mapped[Decimal] = mapped_column(Numeric(20, 6))
     currency: Mapped[str] = mapped_column(String(3), default="INR")
     source_url: Mapped[str] = mapped_column(String(500))
