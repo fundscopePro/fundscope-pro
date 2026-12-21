@@ -19,6 +19,7 @@ class AmfiNavRow:
     raw_line: str
     plan: str | None = None
     option: str | None = None
+    fund_type: str = "mutual_fund"
 
 
 def _parse_date(value: str) -> date:
@@ -52,7 +53,8 @@ def parse_amfi_nav(content: str) -> list[AmfiNavRow]:
             else:
                 fund_house, scheme_type, category = line, None, None
             continue
-        if not parts[0].isdigit():
+        valid_code = bool(re.fullmatch(r"SIF-\d+", parts[0], flags=re.IGNORECASE)) if fund_type == "sif" else parts[0].isdigit()
+        if not valid_code:
             continue
         if len(parts) >= 8:
             code, isin1, isin2, name, plan, option, nav_text, date_text = parts[:8]
@@ -74,6 +76,6 @@ def parse_amfi_nav(content: str) -> list[AmfiNavRow]:
             isin_reinvestment=isin2 if isin2 and isin2 != "-" else None,
             scheme_name=name, nav=nav, nav_date=nav_date,
             fund_house=fund_house, scheme_type=scheme_type,
-            category=category, raw_line=raw, plan=plan or None, option=option or None,
+            category=category, raw_line=raw, plan=plan or None, option=option or None, fund_type=fund_type,
         ))
     return rows
