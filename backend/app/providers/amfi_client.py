@@ -43,9 +43,14 @@ def fetch_nav_text(url: str, client: httpx.Client | None = None) -> str:
             session.close()
 
 
+def fetch_latest_nav_text(client: httpx.Client | None = None) -> str:
+    """Backward-compatible helper for fetching the official mutual-fund NAV text."""
+    return fetch_nav_text(AMFI_MF_NAV_URL, client)
+
+
 def fetch_latest_nav_rows(client: httpx.Client | None = None) -> list[AmfiNavRow]:
     """Fetch and parse the official AMFI mutual-fund NAV publication."""
-    return parse_amfi_nav(fetch_nav_text(AMFI_MF_NAV_URL, client), fund_type="mutual_fund")
+    return parse_amfi_nav(fetch_latest_nav_text(client), fund_type="mutual_fund")
 
 
 def fetch_latest_sif_nav_rows(client: httpx.Client | None = None) -> list[AmfiNavRow]:
