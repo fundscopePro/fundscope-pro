@@ -17,6 +17,8 @@ class AmfiNavRow:
     scheme_type: str | None
     category: str | None
     raw_line: str
+    plan: str | None = None
+    option: str | None = None
 
 
 def _parse_date(value: str) -> date:
@@ -29,7 +31,7 @@ def _parse_date(value: str) -> date:
 
 
 def parse_amfi_nav(content: str) -> list[AmfiNavRow]:
-    """Parse the six-column MF feed and retain AMC/category context and raw line."""
+    """Parse both AMFI's legacy six-column and current eight-column MF layouts."""
     rows: list[AmfiNavRow] = []
     fund_house = scheme_type = category = None
     for raw in content.replace("\ufeff", "").splitlines():
@@ -50,9 +52,15 @@ def parse_amfi_nav(content: str) -> list[AmfiNavRow]:
             else:
                 fund_house, scheme_type, category = line, None, None
             continue
-        if len(parts) < 6 or not parts[0].isdigit():
+        if not parts[0].isdigit():
             continue
-        code, isin1, isin2, name, nav_text, date_text = parts[:6]
+        if len(parts) >= 8:
+            code, isin1, isin2, name, plan, option, nav_text, date_text = parts[:8]
+        elif len(parts) >= 6:
+            code, isin1, isin2, name, nav_text, date_text = parts[:6]
+            plan = option = None
+        else:
+            continue
         try:
             nav = Decimal(nav_text.replace(",", ""))
             nav_date = _parse_date(date_text)
@@ -66,6 +74,6 @@ def parse_amfi_nav(content: str) -> list[AmfiNavRow]:
             isin_reinvestment=isin2 if isin2 and isin2 != "-" else None,
             scheme_name=name, nav=nav, nav_date=nav_date,
             fund_house=fund_house, scheme_type=scheme_type,
-            category=category, raw_line=raw,
+            category=category, raw_line=raw, plan=plan or None, option=option or None,
         ))
     return rows
