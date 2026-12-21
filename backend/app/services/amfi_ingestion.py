@@ -1,0 +1,201 @@
+"""Controlled, source-traceable ingestion of official AMFI MF and SIF NAV feeds."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, utc_now,
+)
+from app.providers.amfi import parse_amfi_nav
+from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
+from app.providers.raw_archive import LocalRawArchive
+from app.services.raw_source_archival import archive_source_payload
+
+PARSER_VERSION = "amfi-8col-legacy6-v1"
+
+
+@dataclass(frozen=True)
+class IngestionSummary:
+    run_id: int
+    provider_code: str
+    status: str
+    records_seen: int
+    records_written: int
+    schemes_created: int
+    conflicts: int
+    archive_key: str
+
+
+def ingest_amfi_payload(
+    db: Session,
+    archive_store: LocalRawArchive,
+    *,
+    fund_type: str,
+    payload: bytes,
+    retrieved_at: datetime | None = None,
+) -> IngestionSummary:
+    """Archive then ingest one exact AMFI payload.
+
+    Existing NAV observations are never silently overwritten. A changed value for
+    the same scheme/date is marked as a discrepancy for a later reconciliation flow.
+    """
+    if fund_type not in {"mutual_fund", "sif"}:
+        raise ValueError("fund_type must be 'mutual_fund' or 'sif'")
+    provider_code = "AMFI_MF" if fund_type == "mutual_fund" else "AMFI_SIF"
+    source_url = AMFI_MF_NAV_URL if fund_type == "mutual_fund" else AMFI_SIF_NAV_URL
+    dataset = "nav"
+
+    provider = db.scalar(select(Provider).where(Provider.code == provider_code))
+    if provider is None:
+        provider = Provider(
+            code=provider_code,
+            name="AMFI Mutual Fund NAV" if fund_type == "mutual_fund" else "AMFI SIF NAV",
+            authority="primary",
+            terms_url="https://www.amfiindia.com/",
+            enabled=True,
+        )
+        db.add(provider)
+        db.flush()
+
+    run = IngestionRun(
+        provider_code=provider_code,
+        dataset=dataset,
+        status="running",
+        started_at=retrieved_at or utc_now(),
+        source_url=source_url,
+        records_seen=0,
+        records_written=0,
+    )
+    db.add(run)
+    archive, _ = archive_source_payload(
+        db, archive_store,
+        provider_code=provider_code,
+        dataset=dataset,
+        source_url=source_url,
+        payload=payload,
+        parser_version=PARSER_VERSION,
+        retrieved_at=retrieved_at,
+    )
+    db.flush()
+    # Persist the original response and run record before parsing or writing NAVs.
+    db.commit()
+
+    try:
+        content = payload.decode("utf-8-sig")
+        rows = parse_amfi_nav(content, fund_type=fund_type)
+        if not rows:
+            raise ValueError("AMFI payload contained no valid NAV rows; no NAV records were written")
+
+        run.records_seen = len(rows)
+        schemes_created = records_written = conflicts = 0
+        for row in rows:
+            scheme = db.scalar(
+                select(FundScheme).where(
+                    FundScheme.provider_id == provider.id,
+                    FundScheme.provider_scheme_code == row.scheme_code,
+                )
+            )
+            if scheme is None:
+                scheme = FundScheme(
+                    provider_id=provider.id,
+                    provider_scheme_code=row.scheme_code,
+                    name=row.scheme_name,
+                    fund_type=fund_type,
+                    plan=row.plan,
+                    option=row.option,
+                    category=row.category,
+                    active=True,
+                )
+                db.add(scheme)
+                db.flush()
+                schemes_created += 1
+            else:
+                # Metadata can evolve in official feeds; update descriptive fields only.
+                scheme.name = row.scheme_name
+                scheme.plan = row.plan
+                scheme.option = row.option
+                scheme.category = row.category
+                scheme.active = True
+
+            identifiers = (
+                ("ISIN", row.isin_growth_or_payout),
+                ("ISIN_REINVESTMENT", row.isin_reinvestment),
+            )
+            for identifier_type, identifier_value in identifiers:
+                if not identifier_value:
+                    continue
+                existing_identifier = db.scalar(
+                    select(SchemeIdentifier).where(
+                        SchemeIdentifier.scheme_id == scheme.id,
+                        SchemeIdentifier.identifier_type == identifier_type,
+                        SchemeIdentifier.identifier_value == identifier_value,
+                    )
+                )
+                if existing_identifier is None:
+                    db.add(SchemeIdentifier(
+                        scheme_id=scheme.id,
+                        identifier_type=identifier_type,
+                        identifier_value=identifier_value,
+                        valid_from=row.nav_date,
+                    ))
+
+            observation = db.scalar(
+                select(NavObservation).where(
+                    NavObservation.scheme_id == scheme.id,
+                    NavObservation.effective_date == row.nav_date,
+                    NavObservation.provider_id == provider.id,
+                )
+            )
+            if observation is None:
+                db.add(NavObservation(
+                    scheme_id=scheme.id,
+                    provider_id=provider.id,
+                    effective_date=row.nav_date,
+                    nav=row.nav,
+                    currency="INR",
+                    source_url=source_url,
+                    retrieved_at=retrieved_at or utc_now(),
+                    raw_payload_ref=archive.storage_key,
+                    raw_value=str(row.nav),
+                    parser_version=PARSER_VERSION,
+                    quality_state="unverified",
+                    quality_reason="Official AMFI source; independent reconciliation not yet performed.",
+                ))
+                records_written += 1
+            elif Decimal(observation.nav) != row.nav:
+                observation.quality_state = "discrepancy"
+                observation.quality_reason = (
+                    "The official AMFI feed differs from the previously ingested value "
+                    "for the same scheme and effective date. Previous value retained pending reconciliation."
+                )
+                conflicts += 1
+
+        run.records_seen = len(rows)
+        run.records_written = records_written
+        run.status = "completed_with_warnings" if conflicts else "completed"
+        run.finished_at = utc_now()
+        run.error_message = f"{conflicts} NAV value conflict(s) require reconciliation." if conflicts else None
+        db.commit()
+        return IngestionSummary(
+            run_id=run.id,
+            provider_code=provider_code,
+            status=run.status,
+            records_seen=len(rows),
+            records_written=records_written,
+            schemes_created=schemes_created,
+            conflicts=conflicts,
+            archive_key=archive.storage_key,
+        )
+    except Exception as exc:
+        db.rollback()
+        failed_run = db.get(IngestionRun, run.id)
+        if failed_run is not None:
+            failed_run.status = "failed"
+            failed_run.finished_at = utc_now()
+            failed_run.error_message = str(exc)[:4000]
+            db.commit()
+        raise
