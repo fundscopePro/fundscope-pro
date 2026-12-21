@@ -26,7 +26,8 @@ Check the current migration revision with `alembic current`. Never run migration
 
 ## AMFI latest mutual-fund NAV feed
 
-The provider client reads only AMFI's official complete NAV text publication:
-`https://portal.amfiindia.com/spages/NAVAll.txt`.
+The provider client reads only AMFI's official publications:
+- Mutual Funds: `https://portal.amfiindia.com/spages/NAVAll.txt`
+- SIF: `https://portal.amfiindia.com/spages/SIF_NAVAll.txt`
 
-`app.providers.amfi_client.fetch_latest_nav_rows()` fetches and parses the current feed. It does not write to the database. The raw publication should be archived with retrieval metadata before production ingestion is enabled. The fetch client rejects oversized, non-UTF-8, and unexpected responses; automated tests use mocked HTTP and do not download sample financial data.
+`app.providers.amfi_client.fetch_latest_nav_rows()` fetches and parses the MF feed; `fetch_latest_sif_nav_rows()` does the same for SIF. It does not write to the database. The raw publication should be archived with retrieval metadata before production ingestion is enabled. The fetch client rejects oversized, non-UTF-8, and unexpected responses; automated tests use mocked HTTP and do not download sample financial data.
