@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.providers.amfi_client import AmfiFeedError, fetch_latest_nav_rows, fetch_latest_nav_text
+from app.providers.amfi_client import AmfiFeedError, fetch_latest_nav_rows, fetch_latest_sif_nav_rows, fetch_latest_nav_text
 
 
 FEED = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
@@ -39,3 +39,20 @@ def test_http_error_is_reported_as_feed_error():
     )
     with pytest.raises(AmfiFeedError, match="Could not retrieve"):
         fetch_latest_nav_text(client)
+
+
+def test_fetches_official_sif_feed_and_preserves_sif_code():
+    sif_feed = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+Open Ended Schemes(Equity Oriented Investment Strategies - Equity Ex-Top 100 Long-Short Fund)
+Altiva SIF
+SIF-120;INF754K30094;-;Altiva Equity Ex-Top 100 Long-Short Fund;Direct Plan;Growth;10.9975;18-Dec-2026
+"""
+    def handler(request):
+        assert str(request.url) == "https://portal.amfiindia.com/spages/SIF_NAVAll.txt"
+        return httpx.Response(200, text=sif_feed)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    rows = fetch_latest_sif_nav_rows(client)
+    assert len(rows) == 1
+    assert rows[0].scheme_code == "SIF-120"
+    assert rows[0].fund_type == "sif"
