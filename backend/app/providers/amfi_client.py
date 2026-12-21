@@ -1,20 +1,23 @@
-"""HTTP client for AMFI's official latest mutual-fund NAV publication."""
+"""HTTP clients for AMFI's official MF and SIF NAV publications."""
 from __future__ import annotations
 
 import httpx
 
-from app.providers.amfi import parse_amfi_nav, AmfiNavRow
+from app.providers.amfi import AmfiNavRow, parse_amfi_nav
 
-AMFI_NAV_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
+AMFI_MF_NAV_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
+AMFI_SIF_NAV_URL = "https://portal.amfiindia.com/spages/SIF_NAVAll.txt"
 MAX_FEED_BYTES = 20 * 1024 * 1024
 
 
 class AmfiFeedError(RuntimeError):
-    """Raised when AMFI's response cannot safely be treated as a NAV feed."""
+    """Raised when an AMFI response cannot safely be treated as a NAV feed."""
 
 
-def fetch_latest_nav_text(client: httpx.Client | None = None) -> str:
-    """Fetch the official AMFI text feed; never substitutes third-party data."""
+def fetch_nav_text(url: str, client: httpx.Client | None = None) -> str:
+    """Fetch a known official AMFI publication with bounded response validation."""
+    if url not in {AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL}:
+        raise ValueError("Only the configured official AMFI NAV URLs are allowed")
     owns_client = client is None
     session = client or httpx.Client(
         timeout=httpx.Timeout(30.0, connect=10.0),
@@ -22,7 +25,7 @@ def fetch_latest_nav_text(client: httpx.Client | None = None) -> str:
         headers={"User-Agent": "FundscopePro/1.0 (official AMFI NAV ingestion)"},
     )
     try:
-        response = session.get(AMFI_NAV_URL)
+        response = session.get(url)
         response.raise_for_status()
         if len(response.content) > MAX_FEED_BYTES:
             raise AmfiFeedError("AMFI response exceeded the configured size limit")
@@ -41,5 +44,10 @@ def fetch_latest_nav_text(client: httpx.Client | None = None) -> str:
 
 
 def fetch_latest_nav_rows(client: httpx.Client | None = None) -> list[AmfiNavRow]:
-    """Fetch and parse AMFI's latest feed without writing records to a database."""
-    return parse_amfi_nav(fetch_latest_nav_text(client))
+    """Fetch and parse the official AMFI mutual-fund NAV publication."""
+    return parse_amfi_nav(fetch_nav_text(AMFI_MF_NAV_URL, client), fund_type="mutual_fund")
+
+
+def fetch_latest_sif_nav_rows(client: httpx.Client | None = None) -> list[AmfiNavRow]:
+    """Fetch and parse the official AMFI SIF NAV publication."""
+    return parse_amfi_nav(fetch_nav_text(AMFI_SIF_NAV_URL, client), fund_type="sif")
