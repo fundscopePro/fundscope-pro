@@ -1,0 +1,81 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base
+from app.models import FundScheme, IngestionRun, NavObservation, Provider
+from app.providers.raw_archive import LocalRawArchive
+from app.services.amfi_ingestion import ingest_amfi_payload
+
+
+MF_FEED = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+100001;INF000A01000;INF000A01018;Example Equity Fund - Direct Plan - Growth;Direct Plan;Growth;12.3456;18-Dec-2026
+"""
+SIF_FEED = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+SIF-120;INF000B01000;;Example SIF Strategy;Direct Plan;Growth;10.9975;18-Dec-2026
+"""
+
+
+def make_session():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    return Session(engine)
+
+
+@pytest.mark.parametrize("fund_type,payload,code", [
+    ("mutual_fund", MF_FEED.encode(), "AMFI_MF"),
+    ("sif", SIF_FEED.encode(), "AMFI_SIF"),
+])
+def test_ingests_mf_and_sif_payloads_with_source_traceability(tmp_path, fund_type, payload, code):
+    with make_session() as db:
+        result = ingest_amfi_payload(db, LocalRawArchive(tmp_path), fund_type=fund_type, payload=payload)
+        assert result.provider_code == code
+        assert result.status == "completed"
+        assert result.records_seen == 1
+        assert result.records_written == 1
+        scheme = db.scalar(select(FundScheme))
+        observation = db.scalar(select(NavObservation))
+        assert scheme.fund_type == fund_type
+        assert observation.raw_payload_ref == result.archive_key
+        assert observation.quality_state == "unverified"
+        assert observation.effective_date == date(2026, 12, 18)
+
+
+def test_repeated_payload_does_not_duplicate_schemes_or_navs(tmp_path):
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        first = ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        second = ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        assert first.records_written == 1
+        assert second.records_written == 0
+        assert db.query(FundScheme).count() == 1
+        assert db.query(NavObservation).count() == 1
+        assert db.query(Provider).count() == 1
+
+
+def test_changed_nav_is_flagged_not_silently_overwritten(tmp_path):
+    changed = MF_FEED.replace("12.3456", "12.9999").encode()
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        result = ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=changed)
+        observation = db.scalar(select(NavObservation))
+        assert result.conflicts == 1
+        assert result.status == "completed_with_warnings"
+        assert Decimal(observation.nav) == Decimal("12.345600")
+        assert observation.quality_state == "discrepancy"
+
+
+def test_invalid_payload_is_archived_but_creates_failed_run_without_navs(tmp_path):
+    with make_session() as db:
+        with pytest.raises(ValueError, match="no valid NAV rows"):
+            ingest_amfi_payload(
+                db, LocalRawArchive(tmp_path), fund_type="mutual_fund",
+                payload=b"Scheme Code;bad header\nnot a NAV row",
+            )
+        assert db.query(IngestionRun).one().status == "failed"
+        assert db.query(NavObservation).count() == 0
