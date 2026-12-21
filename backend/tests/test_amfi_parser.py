@@ -37,3 +37,17 @@ def test_rejects_zero_non_finite_and_malformed_rows():
 not-a-row
 """
     assert parse_amfi_nav(content) == []
+
+
+def test_parses_sif_identifier_only_in_sif_mode():
+    content = """Open Ended Schemes(Equity Oriented Investment Strategies - Equity Long-Short Fund)
+Altiva SIF
+SIF-120;INF754K30094;-;Altiva Equity Ex-Top 100 Long-Short Fund;Direct Plan;Growth;10.9975;18-Dec-2026
+"""
+    assert parse_amfi_nav(content) == []
+    rows = parse_amfi_nav(content, fund_type="sif")
+    assert len(rows) == 1
+    assert rows[0].scheme_code == "SIF-120"
+    assert rows[0].fund_type == "sif"
+    assert rows[0].fund_house == "Altiva SIF"
+    assert rows[0].nav == Decimal("10.9975")
