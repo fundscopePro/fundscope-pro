@@ -1,7 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
-from app.db import SessionLocal, settings
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
+from app.db import SessionLocal, engine, settings
 from app.models import FundScheme
 
 
@@ -21,7 +23,22 @@ app.add_middleware(
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
+    """Liveness only: confirms the API process responds."""
     return {"status": "ok", "environment": settings.app_env}
+
+
+@app.get("/readyz", tags=["operations"])
+def readiness():
+    """Readiness probe: confirms the configured database accepts queries."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "dependency": "database"},
+        )
+    return {"status": "ready", "database": "reachable"}
 
 
 @app.get("/api/v1", tags=["operations"])
