@@ -199,3 +199,25 @@ def ingest_amfi_payload(
             failed_run.error_message = str(exc)[:4000]
             db.commit()
         raise
+
+
+def ingest_latest_amfi_feed(
+    db: Session,
+    archive_store: LocalRawArchive,
+    *,
+    fund_type: str,
+    client=None,
+) -> IngestionSummary:
+    """Download an official AMFI feed and pass its exact bytes to raw-first ingestion."""
+    from app.providers.amfi_client import fetch_nav_bytes
+
+    if fund_type == "mutual_fund":
+        source_url = AMFI_MF_NAV_URL
+    elif fund_type == "sif":
+        source_url = AMFI_SIF_NAV_URL
+    else:
+        raise ValueError("fund_type must be 'mutual_fund' or 'sif'")
+    payload = fetch_nav_bytes(source_url, client)
+    return ingest_amfi_payload(
+        db, archive_store, fund_type=fund_type, payload=payload,
+    )
