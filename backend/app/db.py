@@ -11,11 +11,21 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
-    def require_postgresql_in_production(self):
+    def normalize_database_url_and_validate_environment(self):
+        # The project installs psycopg v3, so make SQLAlchemy use that driver
+        # when Supabase supplies its standard postgresql:// URI.
+        if self.database_url.startswith("postgresql://"):
+            self.database_url = self.database_url.replace(
+                "postgresql://", "postgresql+psycopg://", 1
+            )
+
         if self.app_env.lower() == "production" and not self.database_url.startswith(
-            ("postgresql://", "postgresql+psycopg://")
+            "postgresql+psycopg://"
         ):
-            raise ValueError("Production requires PostgreSQL; SQLite is development/test only.")
+            raise ValueError(
+                "Production requires PostgreSQL with the psycopg v3 driver; "
+                "SQLite is development/test only."
+            )
         return self
 
 
