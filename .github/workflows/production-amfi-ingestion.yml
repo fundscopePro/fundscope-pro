@@ -1,0 +1,79 @@
+name: Manual AMFI production ingestion
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type INGEST to fetch official AMFI feeds and write NAV observations"
+        required: true
+        type: string
+      fund_type:
+        description: "Choose the official AMFI feed"
+        required: true
+        type: choice
+        options:
+          - mutual_fund
+          - sif
+          - both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fundscope-production-amfi-ingestion
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    if: ${{ inputs.confirm == 'INGEST' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate required production secrets
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -eu
+          for name in DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+            eval "value=\$$name"
+            if [ -z "$value" ]; then
+              echo "::error::Required GitHub Actions secret $name is not configured."
+              exit 1
+            fi
+          done
+          case "$DATABASE_URL" in
+            postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "::error::PRODUCTION_DATABASE_URL must be a PostgreSQL URI."; exit 1 ;;
+          esac
+          case "$SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::error::SUPABASE_URL must be the HTTPS Supabase project URL."; exit 1 ;;
+          esac
+
+      - name: Archive then ingest official AMFI feed(s)
+        env:
+          APP_ENV: production
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RAW_ARCHIVE_BUCKET: raw-provider-archives
+          FUND_TYPE: ${{ inputs.fund_type }}
+        run: python -m app.scripts.ingest_amfi --fund-type "$FUND_TYPE"
