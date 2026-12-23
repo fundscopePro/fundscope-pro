@@ -79,7 +79,18 @@ class SupabaseStorageArchive:
 
             # A content-addressed object may already exist after a retry. Never
             # assume a conflict is safe: read it back and verify exact bytes.
-            if response.status_code == 409:
+            # Supabase standard uploads may report an existing object as HTTP
+            # 400 with statusCode "409" (legacy API), or HTTP 409 (new API).
+            duplicate = response.status_code == 409
+            if response.status_code == 400:
+                try:
+                    body = response.json()
+                    duplicate = str(body.get("statusCode", "")) == "409" or body.get("error") in {
+                        "Duplicate", "KeyAlreadyExists"
+                    } or body.get("code") == "KeyAlreadyExists"
+                except (ValueError, AttributeError):
+                    duplicate = False
+            if duplicate:
                 existing = self._client.get(
                     url,
                     headers={
