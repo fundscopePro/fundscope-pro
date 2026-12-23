@@ -6,12 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import RawSourceArchive, utc_now
-from app.providers.raw_archive import LocalRawArchive
+from app.providers.raw_archive import ArchivedPayload
 
 
 def archive_source_payload(
     db: Session,
-    archive_store: LocalRawArchive,
+    archive_store,
     *,
     provider_code: str,
     dataset: str,
