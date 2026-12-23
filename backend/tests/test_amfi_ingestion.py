@@ -42,6 +42,7 @@ def test_ingests_mf_and_sif_payloads_with_source_traceability(tmp_path, fund_typ
         assert scheme.fund_type == fund_type
         assert observation.raw_payload_ref == result.archive_key
         assert observation.quality_state == "unverified"
+        assert observation.raw_value == "12.3456" if fund_type == "mutual_fund" else observation.raw_value == "10.9975"
         assert observation.effective_date == date(2026, 12, 18)
 
 
