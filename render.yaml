@@ -2,6 +2,7 @@ services:
   - type: web
     name: fundscope-pro-api
     runtime: docker
+    plan: free
     rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
