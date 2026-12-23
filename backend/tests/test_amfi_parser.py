@@ -17,6 +17,7 @@ Open Ended Schemes(Equity Scheme - Large Cap Fund)
     assert row.plan == "Direct Plan"
     assert row.option == "Growth Option"
     assert row.nav == Decimal("123.4567")
+    assert row.raw_nav_value == "123.4567"
     assert row.nav_date.isoformat() == "2026-05-21"
     assert row.raw_line.startswith("120586;")
 
@@ -27,6 +28,7 @@ def test_keeps_legacy_six_column_compatibility():
     assert rows[0].plan is None
     assert rows[0].option is None
     assert rows[0].nav == Decimal("12.3400")
+    assert rows[0].raw_nav_value == "12.3400"
 
 
 def test_rejects_zero_non_finite_and_malformed_rows():
