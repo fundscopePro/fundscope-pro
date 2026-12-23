@@ -12,7 +12,7 @@ from app.models import (
 )
 from app.providers.amfi import parse_amfi_nav
 from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
-from app.providers.raw_archive import ArchivedPayload
+from app.providers.archive_protocol import RawArchiveStore
 from app.services.raw_source_archival import archive_source_payload
 
 PARSER_VERSION = "amfi-8col-legacy6-v1"
@@ -32,7 +32,7 @@ class IngestionSummary:
 
 def ingest_amfi_payload(
     db: Session,
-    archive_store,
+    archive_store: RawArchiveStore,
     *,
     fund_type: str,
     payload: bytes,
@@ -160,7 +160,7 @@ def ingest_amfi_payload(
                     source_url=source_url,
                     retrieved_at=retrieved_at or utc_now(),
                     raw_payload_ref=archive.storage_key,
-                    raw_value=str(row.nav),
+                    raw_value=row.raw_nav_value,
                     parser_version=PARSER_VERSION,
                     quality_state="unverified",
                     quality_reason="Official AMFI source; independent reconciliation not yet performed.",
