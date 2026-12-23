@@ -51,3 +51,32 @@ Application entry point:
 The caller must supply a SQLAlchemy session and an archive storage adapter. The current `LocalRawArchive` is development/test-only and refuses `APP_ENV=production`. This service is not wired to a public API route or scheduler. Do not run it in production until durable object storage, database credentials, operational monitoring, retention/access controls and a reviewed deployment procedure are configured.
 
 Idempotency: scheme records are keyed by provider + official scheme code; NAV observations are keyed by scheme + effective date + provider. Identical re-ingestion does not duplicate observations. A changed NAV for an already-seen scheme/date is retained as a discrepancy rather than silently overwriting the prior value. New observations remain `unverified` until independent reconciliation is implemented.
+
+
+## Durable raw payload storage (Supabase Storage)
+
+Production raw-feed archival must use a private, durable object-storage bucket. The
+Supabase adapter is implemented in `app.providers.supabase_archive.SupabaseStorageArchive`.
+It uploads the exact AMFI response bytes to a content-addressed key:
+
+`<provider>/<dataset>/<sha256>.raw`
+
+A retry that encounters an existing object downloads it and verifies the exact bytes
+before treating the operation as idempotent. Uploads use HTTPS and the Supabase
+service-role key; that key is a backend secret and must never be placed in frontend
+environment variables, source control, logs, or chat.
+
+Before enabling production ingestion:
+
+1. Create a **private** Supabase Storage bucket named `raw-provider-archives`.
+2. Configure backend-only Render environment variables:
+   - `SUPABASE_URL`: project URL (for example, `https://<project-ref>.supabase.co`).
+   - `SUPABASE_SERVICE_ROLE_KEY`: service-role/secret key from Supabase project API settings.
+   - `RAW_ARCHIVE_BUCKET`: `raw-provider-archives`.
+3. Keep public access disabled. Restrict access to the service role and establish retention, backup and incident-access policies.
+4. Test a non-production upload and verify the object is retrievable before enabling any scheduled ingestion.
+
+The adapter is deliberately not wired to a public API route or an automatic scheduler
+in this change. Do not enable production ingestion until credentials, private bucket
+configuration, retention controls, monitoring and a reviewed operational runbook are
+in place. Never paste the service-role key into this chat.
