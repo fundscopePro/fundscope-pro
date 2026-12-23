@@ -1,0 +1,70 @@
+name: Production database migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type MIGRATE to apply pending Alembic migrations to production"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fundscope-production-db-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: ${{ inputs.confirm == 'MIGRATE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate production database secret
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          APP_ENV: production
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repository secret PRODUCTION_DATABASE_URL is not configured."
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "::error::PRODUCTION_DATABASE_URL must be a PostgreSQL URI."; exit 1 ;;
+          esac
+
+      - name: Show current migration revision
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          APP_ENV: production
+        run: alembic current
+
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          APP_ENV: production
+        run: alembic upgrade head
+
+      - name: Verify migration revision
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          APP_ENV: production
+        run: alembic current
