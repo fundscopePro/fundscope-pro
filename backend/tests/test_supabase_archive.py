@@ -99,3 +99,27 @@ def test_rejects_empty_payload():
     with pytest.raises(ArchiveError, match="empty"):
         store.archive("AMFI_MF", "nav", b"")
     client.close()
+
+
+def test_legacy_http_400_duplicate_response_is_verified_by_readback():
+    payload = b"already archived"
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(400, json={
+                "statusCode": "409",
+                "error": "Duplicate",
+                "message": "The resource already exists",
+            })
+        return httpx.Response(200, content=payload)
+
+    client = make_client(handler)
+    store = SupabaseStorageArchive(
+        supabase_url="https://project.supabase.co",
+        service_role_key="server-secret",
+        bucket="raw-provider-archives",
+        client=client,
+    )
+    result = store.archive("AMFI_MF", "nav", payload)
+    assert result.content_sha256 == sha256(payload).hexdigest()
+    client.close()
