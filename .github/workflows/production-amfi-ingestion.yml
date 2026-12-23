@@ -51,22 +51,23 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          set -eu
-          for name in DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
-            eval "value=\$$name"
-            if [ -z "$value" ]; then
-              echo "::error::Required GitHub Actions secret $name is not configured."
-              exit 1
-            fi
-          done
-          case "$DATABASE_URL" in
-            postgresql://*|postgresql+psycopg://*) ;;
-            *) echo "::error::PRODUCTION_DATABASE_URL must be a PostgreSQL URI."; exit 1 ;;
-          esac
-          case "$SUPABASE_URL" in
-            https://*.supabase.co) ;;
-            *) echo "::error::SUPABASE_URL must be the HTTPS Supabase project URL."; exit 1 ;;
-          esac
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          required = ("DATABASE_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets: " + ", ".join(missing))
+
+          database_url = os.environ["DATABASE_URL"]
+          if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+              raise SystemExit("PRODUCTION_DATABASE_URL must be a PostgreSQL URI.")
+
+          supabase_url = urlparse(os.environ["SUPABASE_URL"])
+          if supabase_url.scheme != "https" or not supabase_url.hostname or not supabase_url.hostname.endswith(".supabase.co"):
+              raise SystemExit("SUPABASE_URL must be the HTTPS Supabase project URL.")
+          PY
 
       - name: Archive then ingest official AMFI feed(s)
         env:
