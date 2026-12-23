@@ -80,3 +80,26 @@ The adapter is deliberately not wired to a public API route or an automatic sche
 in this change. Do not enable production ingestion until credentials, private bucket
 configuration, retention controls, monitoring and a reviewed operational runbook are
 in place. Never paste the service-role key into this chat.
+
+
+## Manual production AMFI ingestion
+
+The production ingestion path uses `SupabaseStorageArchive` (not the development-only
+filesystem archive). It uploads exact official response bytes to the private
+`raw-provider-archives` bucket before parsing or writing NAV observations. A failed
+archive prevents NAV writes. The manual CLI is `python -m app.scripts.ingest_amfi`.
+
+The GitHub Actions workflow `Manual AMFI production ingestion` is manual-only and
+requires the explicit `INGEST` confirmation. Before using it:
+
+1. Create the private Supabase Storage bucket `raw-provider-archives`; do not enable public access.
+2. Add repository Actions secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+   The existing `PRODUCTION_DATABASE_URL` secret is also required.
+3. Keep the service-role key server-side only. Never use it in Vercel/frontend variables,
+   commit it, print it, or paste it into chat.
+4. Verify the production database is migrated to Alembic head and take a backup.
+5. Run a controlled manual ingestion for one feed first; inspect the workflow output
+   and ingestion run records before running the other feed.
+
+New NAV observations remain `unverified` until independent reconciliation exists.
+This workflow does not create a public ingestion endpoint or a recurring schedule.
