@@ -17,6 +17,7 @@ class AmfiNavRow:
     scheme_type: str | None
     category: str | None
     raw_line: str
+    raw_nav_value: str
     plan: str | None = None
     option: str | None = None
     fund_type: str = "mutual_fund"
@@ -81,7 +82,7 @@ def parse_amfi_nav(content: str, *, fund_type: str = "mutual_fund") -> list[Amfi
             isin_reinvestment=isin2 if isin2 and isin2 != "-" else None,
             scheme_name=name, nav=nav, nav_date=nav_date,
             fund_house=fund_house, scheme_type=scheme_type,
-            category=category, raw_line=raw, plan=plan or None,
+            category=category, raw_line=raw, raw_nav_value=nav_text, plan=plan or None,
             option=option or None, fund_type=fund_type,
         ))
     return rows
