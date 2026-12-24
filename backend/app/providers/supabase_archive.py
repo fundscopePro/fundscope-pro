@@ -34,7 +34,7 @@ class SupabaseStorageArchive:
         service_role_key: str,
         bucket: str,
         client: httpx.Client | None = None,
-        timeout_seconds: float = 30.0,
+        timeout_seconds: float = 10.0,
     ):
         if not supabase_url.startswith("https://"):
             raise ValueError("Supabase project URL must use HTTPS")
@@ -51,6 +51,22 @@ class SupabaseStorageArchive:
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
+
+    def check_bucket(self) -> bool:
+        """Verify authenticated access to the configured bucket without writing."""
+        url = f"{self.base_url}/storage/v1/bucket/{quote(self.bucket, safe='')}"
+        headers = {
+            "apikey": self.service_role_key,
+            "Authorization": f"Bearer {self.service_role_key}",
+        }
+        try:
+            response = self._client.get(url, headers=headers)
+            response.raise_for_status()
+            return True
+        except httpx.HTTPError as exc:
+            raise ArchiveError(
+                f"Supabase Storage bucket connectivity check failed: {exc}"
+            ) from exc
 
     def archive(self, provider_code: str, dataset: str, payload: bytes) -> ArchivedPayload:
         if not re.fullmatch(r"[A-Z0-9_-]{2,40}", provider_code):
