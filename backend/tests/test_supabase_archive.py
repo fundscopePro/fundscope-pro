@@ -10,6 +10,43 @@ def make_client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
+def make_store(client):
+    return SupabaseStorageArchive(
+        supabase_url="https://project.supabase.co",
+        service_role_key="server-secret",
+        bucket="raw-provider-archives",
+        client=client,
+    )
+
+
+def test_bucket_check_uses_authenticated_read_only_request():
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        return httpx.Response(200, json={"id": "raw-provider-archives", "public": False})
+
+    client = make_client(handler)
+    store = make_store(client)
+    assert store.check_bucket() is True
+    assert seen["method"] == "GET"
+    assert seen["url"].endswith("/storage/v1/bucket/raw-provider-archives")
+    assert seen["auth"] == "Bearer server-secret"
+    assert seen["apikey"] == "server-secret"
+    client.close()
+
+
+def test_bucket_check_fails_without_leaking_credentials():
+    client = make_client(lambda request: httpx.Response(403, json={"message": "Forbidden"}))
+    store = make_store(client)
+    with pytest.raises(ArchiveError, match="connectivity check failed"):
+        store.check_bucket()
+    client.close()
+
+
 def test_uploads_exact_bytes_to_private_content_addressed_object():
     payload = b"official AMFI bytes\n"
     seen = {}
@@ -22,12 +59,7 @@ def test_uploads_exact_bytes_to_private_content_addressed_object():
         return httpx.Response(200, json={"Key": "stored"})
 
     client = make_client(handler)
-    store = SupabaseStorageArchive(
-        supabase_url="https://project.supabase.co",
-        service_role_key="server-secret",
-        bucket="raw-provider-archives",
-        client=client,
-    )
+    store = make_store(client)
     result = store.archive("AMFI_MF", "nav", payload)
 
     assert result.content_sha256 == sha256(payload).hexdigest()
@@ -49,12 +81,7 @@ def test_conflict_is_idempotent_only_when_existing_bytes_match():
         return httpx.Response(200, content=payload)
 
     client = make_client(handler)
-    store = SupabaseStorageArchive(
-        supabase_url="https://project.supabase.co",
-        service_role_key="server-secret",
-        bucket="raw-provider-archives",
-        client=client,
-    )
+    store = make_store(client)
     result = store.archive("AMFI_SIF", "nav", payload)
     assert result.content_sha256 == sha256(payload).hexdigest()
     client.close()
@@ -67,12 +94,7 @@ def test_conflict_with_different_existing_bytes_fails_integrity_check():
         return httpx.Response(200, content=b"tampered")
 
     client = make_client(handler)
-    store = SupabaseStorageArchive(
-        supabase_url="https://project.supabase.co",
-        service_role_key="server-secret",
-        bucket="raw-provider-archives",
-        client=client,
-    )
+    store = make_store(client)
     with pytest.raises(ArchiveError, match="integrity"):
         store.archive("AMFI_MF", "nav", b"expected")
     client.close()
@@ -90,12 +112,7 @@ def test_rejects_invalid_configuration(kwargs):
 
 def test_rejects_empty_payload():
     client = make_client(lambda request: httpx.Response(200))
-    store = SupabaseStorageArchive(
-        supabase_url="https://project.supabase.co",
-        service_role_key="server-secret",
-        bucket="raw-provider-archives",
-        client=client,
-    )
+    store = make_store(client)
     with pytest.raises(ArchiveError, match="empty"):
         store.archive("AMFI_MF", "nav", b"")
     client.close()

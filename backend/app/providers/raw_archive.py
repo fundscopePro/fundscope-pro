@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from typing import Protocol
 import os
 import re
 
@@ -21,6 +22,13 @@ class ArchivedPayload:
     storage_key: str
     content_sha256: str
     byte_size: int
+
+
+class RawArchiveStore(Protocol):
+    """Structural interface shared by local and durable archive adapters."""
+
+    def archive(self, provider_code: str, dataset: str, payload: bytes) -> ArchivedPayload:
+        ...
 
 
 class LocalRawArchive:
