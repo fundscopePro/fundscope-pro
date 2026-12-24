@@ -3,12 +3,19 @@ name: Manual AMFI production ingestion
 on:
   workflow_dispatch:
     inputs:
-      confirm:
-        description: "Type INGEST to fetch official AMFI feeds and write NAV observations"
+      operation:
+        description: "Run a non-writing connectivity preflight, or explicitly ingest data"
         required: true
+        type: choice
+        options:
+          - preflight
+          - ingest
+      confirm:
+        description: "For ingestion only, type INGEST exactly. Leave blank for preflight."
+        required: false
         type: string
       fund_type:
-        description: "Choose the official AMFI feed"
+        description: "Choose the official AMFI feed (used only for ingestion)"
         required: true
         type: choice
         options:
@@ -25,7 +32,7 @@ concurrency:
 
 jobs:
   ingest:
-    if: ${{ inputs.confirm == 'INGEST' }}
+    if: ${{ inputs.operation == 'preflight' || (inputs.operation == 'ingest' && inputs.confirm == 'INGEST') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -69,7 +76,18 @@ jobs:
               raise SystemExit("SUPABASE_URL must be the HTTPS Supabase project URL.")
           PY
 
+      - name: Non-writing production connectivity preflight
+        if: ${{ inputs.operation == 'preflight' }}
+        env:
+          APP_ENV: production
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RAW_ARCHIVE_BUCKET: raw-provider-archives
+        run: python -m app.scripts.ingest_amfi --check-only
+
       - name: Archive then ingest official AMFI feed(s)
+        if: ${{ inputs.operation == 'ingest' && inputs.confirm == 'INGEST' }}
         env:
           APP_ENV: production
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
