@@ -5,6 +5,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
 from app.models import FundScheme
+from app.providers.archive_factory import build_raw_archive
+from app.providers.supabase_archive import SupabaseStorageArchive, ArchiveError
 
 
 app = FastAPI(
@@ -29,7 +31,7 @@ def health() -> dict[str, str]:
 
 @app.get("/readyz", tags=["operations"])
 def readiness():
-    """Readiness probe: confirms the configured database accepts queries."""
+    """Readiness: confirms database and, in production, private raw storage access."""
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
@@ -38,7 +40,31 @@ def readiness():
             status_code=503,
             content={"status": "not_ready", "dependency": "database"},
         )
-    return {"status": "ready", "database": "reachable"}
+
+    if settings.app_env.lower() != "production":
+        return {"status": "ready", "database": "reachable", "storage": "not_required"}
+
+    archive_store = None
+    try:
+        archive_store = build_raw_archive(settings)
+        if not isinstance(archive_store, SupabaseStorageArchive):
+            raise RuntimeError("Production storage adapter is not Supabase Storage")
+        archive_store.check_bucket()
+    except Exception:
+        # Do not return exception details: they may contain sensitive endpoint data.
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "dependency": "supabase_storage"},
+        )
+    finally:
+        if archive_store is not None:
+            archive_store.close()
+
+    return {
+        "status": "ready",
+        "database": "reachable",
+        "storage": "reachable",
+    }
 
 
 @app.get("/api/v1", tags=["operations"])
