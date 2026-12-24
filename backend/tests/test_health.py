@@ -11,4 +11,8 @@ def test_health_endpoint():
 def test_readiness_endpoint_checks_database():
     response = TestClient(app).get("/readyz")
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "database": "reachable"}
+    assert response.json() == {
+        "status": "ready",
+        "database": "reachable",
+        "storage": "not_required",
+    }
