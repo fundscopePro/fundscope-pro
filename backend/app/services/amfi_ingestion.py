@@ -160,7 +160,7 @@ def ingest_amfi_payload(
                     source_url=source_url,
                     retrieved_at=retrieved_at or utc_now(),
                     raw_payload_ref=archive.storage_key,
-                    raw_value=str(row.nav),
+                    raw_value=row.raw_nav_value,
                     parser_version=PARSER_VERSION,
                     quality_state="unverified",
                     quality_reason="Official AMFI source; independent reconciliation not yet performed.",
