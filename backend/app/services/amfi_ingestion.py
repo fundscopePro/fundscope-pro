@@ -12,7 +12,7 @@ from app.models import (
 )
 from app.providers.amfi import parse_amfi_nav
 from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
-from app.providers.archive_protocol import RawArchiveStore
+from app.providers.raw_archive import RawArchiveStore
 from app.services.raw_source_archival import archive_source_payload
 
 PARSER_VERSION = "amfi-8col-legacy6-v1"
@@ -203,7 +203,7 @@ def ingest_amfi_payload(
 
 def ingest_latest_amfi_feed(
     db: Session,
-    archive_store,
+    archive_store: RawArchiveStore,
     *,
     fund_type: str,
     client=None,
