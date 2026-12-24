@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import RawSourceArchive, utc_now
-from app.providers.archive_protocol import RawArchiveStore
+from app.providers.raw_archive import RawArchiveStore
 
 
 def archive_source_payload(
@@ -23,8 +23,8 @@ def archive_source_payload(
     """Archive exact bytes and register metadata; caller owns the DB transaction.
 
     Returns (metadata_row, created). Repeated payloads for a provider reuse the
-    existing metadata row. Filesystem objects may remain orphaned if the DB
-    transaction later rolls back; retries are safe because storage is content-addressed.
+    existing metadata row. Objects may remain orphaned if the DB transaction later
+    rolls back; retries are safe because storage is content-addressed.
     """
     archived = archive_store.archive(provider_code, dataset, payload)
     existing = db.scalar(
