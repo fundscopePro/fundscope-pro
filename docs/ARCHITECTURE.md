@@ -1,30 +1,78 @@
-# Fundscope Pro — Architecture
+# Fundscope Pro — Product and Technical Architecture
+
+## Product direction (locked)
+- Public platform for everyone: individual investors, advisors and research professionals.
+- Public launch model with premium financial-terminal design and investor-friendly presentation.
+- Complete product ambition covering Indian Mutual Funds and SIF.
+- No synthetic/sample financial values presented as real.
+- Private user information, portfolios and advisor-client relationships are authenticated and access-controlled.
 
 ## System flow
-Official/licensed providers -> provider adapters -> immutable raw archive -> parsing and canonicalisation -> quality checks and reconciliation -> PostgreSQL -> versioned analytics -> FastAPI -> React web application.
+Official/licensed providers -> provider adapters -> immutable private raw archive -> parsing and canonicalisation -> quality checks and reconciliation -> PostgreSQL -> versioned analytics -> FastAPI -> React web application.
+
+## Product surfaces
+### Public research
+- Home/research overview, MF universe, SIF explorer and screener.
+- Fund detail pages, source disclosures, NAV history and official documents.
+- Fund comparison, benchmark/TRI context and transparent methodology.
+- Public education and glossary content.
+
+### Authenticated investor workspace
+- Account, private portfolios, watchlists, alerts and saved comparisons.
+- User-owned data is isolated by server-side authorization and database row-level security where exposed through Supabase.
+- No portfolio is public by default.
+
+### Advisor and research workspaces
+- Advisor-client relationship management and report sharing with explicit permissions.
+- Research tools, saved analysis and exportable reports.
+- Separate administrative controls for ingestion, data quality and audit operations.
+- Role assignment is server-controlled; never trust user-editable profile metadata for authorization.
 
 ## Deployment units
-- React + TypeScript + Vite web app.
-- FastAPI stateless API.
+- React + TypeScript + Vite web app (Vercel).
+- FastAPI stateless API (Render).
 - Separate background worker for ingestion and analytics.
-- Scheduler for provider-specific refresh cadence.
-- Managed PostgreSQL with backups and point-in-time recovery.
-- Object storage for raw source payloads.
-- Structured logs, error tracking and data-freshness alerts.
+- Scheduler for provider-specific refresh cadence, introduced only with monitoring and retry controls.
+- Supabase PostgreSQL with migrations, backups and recovery plan.
+- Private Supabase Storage for exact raw source payloads.
+- Structured logs, error tracking, data-freshness alerts and audit trails.
 
-## Modular backend
-`providers/` contains source adapters; `domain/` canonical entities and rules; `services/` ingestion, reconciliation and analytics; `api/` versioned routes and schemas; `db/` models, sessions and migrations; `jobs/` scheduled work.
+Start as a modular monolith with separate worker processes. Split services only when scale, reliability or team ownership justifies it.
 
-Start as a modular monolith with separate worker processes. Split services only when scale justifies it.
+## Backend modules
+- `providers/`: official and licensed source adapters.
+- `domain/`: canonical entities, identifiers and business rules.
+- `services/`: ingestion, archival, reconciliation, quality and analytics.
+- `api/`: versioned routes, request/response schemas and authorization.
+- `db/`: models, sessions and Alembic migrations.
+- `jobs/`: explicit background tasks and scheduled work.
 
 ## Canonical identity
 Never identify a scheme by display name alone. Maintain canonical scheme IDs and provider-specific identifiers, including scheme codes and ISINs. Preserve plan, option, strategy, series and effective dates. Do not merge Direct/Regular or Growth/IDCW variants.
 
-## Data lineage
-Every observation retains provider, source locator, provider record ID if available, effective date, publication timestamp if available, retrieval timestamp, raw payload reference, parser version and quality state. Corrections are appended, not silently overwritten.
+## Data lineage and trust
+Every observation retains provider, source locator, provider record ID if available, effective date, publication timestamp if available, retrieval timestamp, raw payload reference, parser/methodology version and quality state. Corrections are appended, not silently overwritten.
 
-## Trust states
-`verified_primary`, `cross_checked`, `discrepancy`, `stale`, `unverified`. Syndicated copies do not count as independent confirmation.
+Trust states: `verified_primary`, `cross_checked`, `discrepancy`, `stale`, `unverified`. Syndicated copies do not count as independent confirmation. A primary-source NAV may be labelled primary-source verified only after schema, identity, date and integrity checks; cross-check status requires genuinely independent eligible evidence.
 
-## Security
-Provider credentials remain server-side. Use least privilege, auth and role checks, rate limits, encryption, audit logs, backups and secret management. Verify licensing and redistribution rights before commercial data is displayed.
+## Analytics architecture
+- Pure, versioned calculation functions with unit and regression tests.
+- Explicit treatment of cash flows, dividends/distributions, adjusted NAV, annualisation, missing observations and benchmark selection.
+- Benchmark comparisons use the appropriate total-return index (TRI) where available and licensed.
+- Each result records methodology version, input observation window and calculation timestamp.
+- Suppress or qualify outputs when data coverage is insufficient; never fabricate missing periods.
+
+## Security and privacy
+- Provider credentials and Supabase service-role/secret keys remain server-side only.
+- Public routes expose only intentionally public research data.
+- Private portfolios and advisor-client records require authenticated, object-level authorization and database row-level security where applicable.
+- Authorization roles are controlled by trusted server-side claims, not user-editable metadata.
+- Apply least privilege, rate limits, encryption in transit/at rest, audit logs, backups, secret rotation and dependency controls.
+- Keep private storage buckets private; signed access, if later needed, must be short-lived and authorized.
+- Verify licensing and redistribution rights before commercial data is displayed.
+
+## Release architecture gates
+1. Do not enable live ingestion until archive-before-write, idempotency, transaction boundaries, rollback, duplicate handling, quality checks and auditability are tested.
+2. Do not expose portfolio APIs until authentication, ownership checks and RLS policies are tested against cross-user access.
+3. Do not launch analytics until formulas and benchmark methodology are documented and tested.
+4. Do not market advisory, recommendation, execution or distribution capabilities without specialist legal/regulatory review.
