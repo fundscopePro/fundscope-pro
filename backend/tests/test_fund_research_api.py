@@ -195,6 +195,8 @@ def test_source_registry_reports_only_official_amfi_feeds_and_observed_status(fu
     assert sources["AMFI_MF"]["status"] == "not_ingested"
     assert sources["AMFI_SIF"]["configured"] is False
     assert sources["AMFI_SIF"]["status"] == "not_ingested"
+    assert sources["AMFI_MF"]["usage_terms_status"] == "review_required"
+    assert sources["AMFI_SIF"]["usage_terms_status"] == "review_required"
 
 
 def test_transparency_overview_aggregates_coverage_without_claiming_freshness(fund_api):
