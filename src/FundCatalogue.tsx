@@ -161,6 +161,7 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
 
   const total = catalogue?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const hasActiveFilters = Boolean(query.trim() || filterFundType || category.trim() || plan.trim() || option.trim());
 
   if (selectedId !== null) {
     return (
@@ -246,9 +247,9 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
         <div className="catalogue-empty">
           <div className="empty-icon"><Database size={24}/></div>
           <span className="eyebrow">NO SCHEME RECORDS PUBLISHED</span>
-          <h2>{query ? "No matching schemes" : "The catalogue is awaiting approved data"}</h2>
-          <p>{query ? "Try a different scheme name, provider code or ISIN, or clear the search." : "Fundscope Pro does not display sample financial records. This catalogue will populate after official source data is ingested, validated and approved for publication."}</p>
-          {query && <button className="secondary-action" onClick={() => setQuery("")}>Clear search</button>}
+          <h2>{hasActiveFilters ? "No schemes match these filters" : "The catalogue is awaiting approved data"}</h2>
+          <p>{hasActiveFilters ? "Try changing or clearing the search and selected metadata filters." : "Fundscope Pro does not display sample financial records. This catalogue will populate after official source data is ingested, validated and approved for publication."}</p>
+          {hasActiveFilters && <button className="secondary-action" onClick={() => { setQuery(""); setFilterFundType(""); setCategory(""); setPlan(""); setOption(""); setPage(0); }}>Clear search and filters</button>}
         </div>
       )}
       {!loading && !error && catalogue && catalogue.items.length > 0 && (
