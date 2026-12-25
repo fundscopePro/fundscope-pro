@@ -15,7 +15,19 @@
 - The production database is in `ap-south-1`; the API currently runs in Oregon. This cross-region placement may add latency and should be reviewed before launch, but must not be changed without a planned deployment/migration window.
 - Do not trigger a new API deployment until the required production schema migrations are applied and verified; current code expects schema additions beyond production's last verified revision.
 - The Render service has a `CORS_ORIGINS` environment-variable key, but its configured value was not inspected; the production frontend origin is therefore not yet verified as allowed.
-- The latest Vercel deployment of the public frontend has not been independently verified. A Vercel connector is available to connect for deployment inspection; no Vercel account access is currently confirmed.
+- Vercel project `fundscope-pro` is verified in team `fundscopepro` (Hobby plan), linked to `fundscopePro/fundscope-pro`; the verified production alias is `fundscope-pro.vercel.app`. The production deployment is `READY` at commit `0faacb0` (main), while the latest inspected preview is `READY` at `97da090` on `feat/nav-history-visualization`; neither is the current main head.
+- The Vercel project currently reports no project environment variables, no password protection, SSO protection enabled for deployments except custom domains, and Web Analytics disabled. The deployed frontend bundle contains the API base URL `https://fundscope-pro-api.onrender.com`; no Vercel secret is required for that compiled public API origin.
+- The Vercel Hobby deployment limit was exceeded on 2026-12-25 (`api-deployments-free-per-day`, more than 100 deployments); a new deployment was rejected with a 24-hour retry message. The latest `main` head `4cc96f5` has no Vercel deployment yet. Do not repeatedly retry builds before the limit resets or upgrade without owner approval.
+- The Vercel production URL and static assets returned HTTP 200 during read-only inspection; the frontend JavaScript bundle references the Render API origin. The Vercel project showed no runtime errors in the inspected 24-hour window. This does not prove API compatibility or end-to-end functionality.
+- GitHub reports the `main` branch as unprotected with no required status checks enforced. Treat this as a launch-hardening gap; branch protection/ruleset changes require repository-owner approval and should be configured before public production releases.
 - No production MF or SIF ingestion has been performed or authorized. The manual ingestion workflow must remain unused until separate explicit authorization is granted.
 - The public read-only API/UI foundations are merged, but production availability, CORS configuration, database migration state and live data correctness must be verified before public launch.
 
+
+## Vercel deployment verification (2026-12-25)
+- Team: `fundscopepro` (Hobby); project: `fundscope-pro`; linked repository: `fundscopePro/fundscope-pro`.
+- Production alias: `https://fundscope-pro.vercel.app` (verified). Current production deployment: `0faacb03906d6b40f18a4a365129e6dd54023d93` (`0faacb0`, `main`).
+- Latest inspected preview: `97da0908a50a80910b684f371a54e992240fa6e4` (`feat/nav-history-visualization`). It is not the latest main commit and must not be described as production.
+- Current main head: `4cc96f5369bb35139a0104e1ca4f14198018dcf6`; no deployment was found for this SHA at inspection time.
+- Build/deployment attempts are rate-limited by the Hobby daily deployment cap. Wait for reset; do not upgrade or retry repeatedly without owner approval.
+- Frontend bundle points to `https://fundscope-pro-api.onrender.com`. Render deployment and database migration gates remain separate and unresolved.
