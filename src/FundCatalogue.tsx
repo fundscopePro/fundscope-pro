@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Clock3,
+  ArrowLeft, ChevronLeft, ChevronRight, Clock3,
   Database, RefreshCw, Search, ShieldCheck
 } from "lucide-react";
 
@@ -227,7 +227,7 @@ export function FundCatalogue({ fundType }: { fundType: FundType }) {
               <tr key={scheme.id} onClick={() => setSelectedId(scheme.id)}>
                 <td><button className="scheme-link" onClick={() => setSelectedId(scheme.id)}>{scheme.name}<small>{scheme.provider_scheme_code}</small></button></td>
                 <td>{scheme.category || "—"}</td><td>{scheme.plan || "—"}</td><td>{scheme.option || "—"}</td>
-                <td><button className="row-open" aria-label={`Open ${scheme.name}`}><ChevronRight size={16}/></button></td>
+                <td><button className="row-open" aria-label={`Open ${scheme.name}`} onClick={() => setSelectedId(scheme.id)}><ChevronRight size={16}/></button></td>
               </tr>
             ))}
           </tbody></table></div>
