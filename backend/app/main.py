@@ -1,10 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
-from app.models import FundScheme
+from app.models import FundScheme, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.archive_factory import build_raw_archive
 from app.providers.supabase_archive import SupabaseStorageArchive, ArchiveError
 
@@ -98,3 +98,211 @@ def list_schemes(fund_type: str | None = None) -> list[dict]:
              "plan": item.plan, "option": item.option}
             for item in schemes
         ]
+
+@app.get("/api/v1/schemes/search", tags=["funds"])
+def search_schemes(
+    q: str | None = Query(default=None, max_length=120),
+    fund_type: str | None = Query(default=None, pattern="^(mutual_fund|sif)$"),
+    category: str | None = Query(default=None, max_length=120),
+    plan: str | None = Query(default=None, max_length=40),
+    option: str | None = Query(default=None, max_length=60),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict:
+    """Search the public fund catalogue with bounded pagination."""
+    with SessionLocal() as db:
+        query = select(FundScheme).where(FundScheme.active.is_(True))
+        if q and q.strip():
+            query = query.where(FundScheme.name.ilike(f"%{q.strip()}%"))
+        if fund_type:
+            query = query.where(FundScheme.fund_type == fund_type)
+        if category and category.strip():
+            query = query.where(FundScheme.category.ilike(f"%{category.strip()}%"))
+        if plan:
+            query = query.where(FundScheme.plan == plan)
+        if option:
+            query = query.where(FundScheme.option == option)
+
+        total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        schemes = db.scalars(
+            query.order_by(FundScheme.name, FundScheme.id).limit(limit).offset(offset)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "fund_type": item.fund_type,
+                    "provider_scheme_code": item.provider_scheme_code,
+                    "category": item.category,
+                    "plan": item.plan,
+                    "option": item.option,
+                }
+                for item in schemes
+            ],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+
+@app.get("/api/v1/schemes/{scheme_id}", tags=["funds"])
+def get_scheme(scheme_id: int) -> dict:
+    """Return a scheme profile with effective-dated identifiers and metadata history."""
+    with SessionLocal() as db:
+        scheme = db.get(FundScheme, scheme_id)
+        if scheme is None:
+            raise HTTPException(status_code=404, detail="Scheme not found")
+        provider = db.get(Provider, scheme.provider_id)
+        identifiers = db.scalars(
+            select(SchemeIdentifier)
+            .where(SchemeIdentifier.scheme_id == scheme.id)
+            .order_by(SchemeIdentifier.identifier_type, SchemeIdentifier.valid_from)
+        ).all()
+        snapshots = db.scalars(
+            select(SchemeMetadataSnapshot)
+            .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
+            .order_by(
+                SchemeMetadataSnapshot.effective_date.desc(),
+                SchemeMetadataSnapshot.captured_at.desc(),
+            )
+            .limit(50)
+        ).all()
+        return {
+            "id": scheme.id,
+            "name": scheme.name,
+            "fund_type": scheme.fund_type,
+            "provider_scheme_code": scheme.provider_scheme_code,
+            "category": scheme.category,
+            "plan": scheme.plan,
+            "option": scheme.option,
+            "active": scheme.active,
+            "source": {
+                "provider_code": provider.code if provider else None,
+                "provider_name": provider.name if provider else None,
+                "authority": provider.authority if provider else None,
+            },
+            "identifiers": [
+                {
+                    "type": item.identifier_type,
+                    "value": item.identifier_value,
+                    "valid_from": item.valid_from.isoformat() if item.valid_from else None,
+                    "valid_to": item.valid_to.isoformat() if item.valid_to else None,
+                }
+                for item in identifiers
+            ],
+            "metadata_history": [
+                {
+                    "effective_date": item.effective_date.isoformat(),
+                    "captured_at": item.captured_at.isoformat() if item.captured_at else None,
+                    "name": item.name,
+                    "plan": item.plan,
+                    "option": item.option,
+                    "category": item.category,
+                }
+                for item in snapshots
+            ],
+        }
+
+
+@app.get("/api/v1/schemes/{scheme_id}/nav", tags=["funds"])
+def get_scheme_nav_history(
+    scheme_id: int,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> dict:
+    """Return paginated NAV observations with source and quality provenance."""
+    with SessionLocal() as db:
+        scheme = db.get(FundScheme, scheme_id)
+        if scheme is None:
+            raise HTTPException(status_code=404, detail="Scheme not found")
+        query = select(NavObservation).where(NavObservation.scheme_id == scheme.id)
+        total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        observations = db.scalars(
+            query.order_by(
+                NavObservation.effective_date.desc(),
+                NavObservation.id.desc(),
+            ).limit(limit).offset(offset)
+        ).all()
+        return {
+            "items": [
+                {
+                    "effective_date": item.effective_date.isoformat(),
+                    "nav": str(item.nav),
+                    "currency": item.currency,
+                    "quality_state": item.quality_state,
+                    "quality_reason": item.quality_reason,
+                    "source_url": item.source_url,
+                    "retrieved_at": item.retrieved_at.isoformat() if item.retrieved_at else None,
+                    "published_at": item.published_at.isoformat() if item.published_at else None,
+                    "parser_version": item.parser_version,
+                }
+                for item in observations
+            ],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+
+@app.get("/api/v1/schemes/{scheme_id}/transparency", tags=["data"])
+def get_scheme_transparency(scheme_id: int) -> dict:
+    """Expose source provenance and verification state without exposing archive storage keys."""
+    with SessionLocal() as db:
+        scheme = db.get(FundScheme, scheme_id)
+        if scheme is None:
+            raise HTTPException(status_code=404, detail="Scheme not found")
+        provider = db.get(Provider, scheme.provider_id)
+        latest = db.scalar(
+            select(NavObservation)
+            .where(NavObservation.scheme_id == scheme.id)
+            .order_by(
+                NavObservation.effective_date.desc(),
+                NavObservation.id.desc(),
+            )
+            .limit(1)
+        )
+        quality_counts = db.execute(
+            select(NavObservation.quality_state, func.count(NavObservation.id))
+            .where(NavObservation.scheme_id == scheme.id)
+            .group_by(NavObservation.quality_state)
+        ).all()
+        metadata_count = db.scalar(
+            select(func.count()).select_from(SchemeMetadataSnapshot)
+            .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
+        ) or 0
+        identifier_count = db.scalar(
+            select(func.count()).select_from(SchemeIdentifier)
+            .where(SchemeIdentifier.scheme_id == scheme.id)
+        ) or 0
+        return {
+            "scheme_id": scheme.id,
+            "scheme_name": scheme.name,
+            "source": {
+                "provider_code": provider.code if provider else None,
+                "provider_name": provider.name if provider else None,
+                "authority": provider.authority if provider else None,
+                "source_url": latest.source_url if latest else None,
+            },
+            "nav": {
+                "latest_effective_date": latest.effective_date.isoformat() if latest else None,
+                "latest_retrieved_at": latest.retrieved_at.isoformat() if latest and latest.retrieved_at else None,
+                "quality_state": latest.quality_state if latest else "no_data",
+                "quality_reason": latest.quality_reason if latest else "No NAV observations are available.",
+                "published_at": latest.published_at.isoformat() if latest and latest.published_at else None,
+                "freshness_assessment": "not_assessed",
+            },
+            "coverage": {
+                "nav_observations": sum(count for _, count in quality_counts),
+                "metadata_snapshots": metadata_count,
+                "identifier_periods": identifier_count,
+                "quality_state_counts": {
+                    state: count for state, count in quality_counts
+                },
+            },
+            "trust_policy": {
+                "verified_requires_independent_reconciliation": True,
+                "unverified_data_is_not_presented_as_verified": True,
+            },
+        }
+
