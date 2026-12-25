@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot, utc_now,
+    DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot, utc_now,
 )
 from app.providers.amfi import parse_amfi_nav
 from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
@@ -113,6 +113,7 @@ def ingest_amfi_payload(
     # Persist the attempt first so archive-service failures are auditable too.
     # No scheme or NAV data is written until the exact payload is durably archived.
     db.commit()
+    current_check = "archive_integrity"
 
     try:
         archive, _ = archive_source_payload(
@@ -125,15 +126,88 @@ def ingest_amfi_payload(
             retrieved_at=retrieved_at,
         )
         run.raw_source_archive_id = archive.id
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="archive_integrity",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="Exact source payload was archived and its SHA-256, byte size, and storage key were validated.",
+            observed_value=archive.content_sha256,
+            expected_value="matching source payload digest",
+            ingestion_run_id=run.id,
+        ))
         db.commit()
 
+        current_check = "feed_parse"
         content = payload.decode("utf-8-sig")
         rows = parse_amfi_nav(content, fund_type=fund_type)
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="feed_parse",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="AMFI payload parsed without malformed recognized rows.",
+            observed_value=str(len(rows)),
+            expected_value="valid parsed rows",
+            ingestion_run_id=run.id,
+        ))
+
+        current_check = "feed_nonempty"
         if not rows:
             raise ValueError("AMFI payload contained no valid NAV rows; no NAV records were written")
-        _validate_feed_integrity(rows)
-        _validate_nav_dates(rows, as_of=retrieved_at or utc_now())
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="feed_nonempty",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="AMFI feed contains at least one valid NAV row.",
+            observed_value=str(len(rows)),
+            expected_value="at least 1 row",
+            ingestion_run_id=run.id,
+        ))
 
+        current_check = "feed_integrity"
+        _validate_feed_integrity(rows)
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="feed_integrity",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="No duplicate provider scheme codes were found.",
+            observed_value=str(len(rows)),
+            expected_value="unique scheme codes",
+            ingestion_run_id=run.id,
+        ))
+
+        current_check = "nav_date_validation"
+        _validate_nav_dates(rows, as_of=retrieved_at or utc_now())
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="nav_date_validation",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="All NAV effective dates are valid and not later than the India market retrieval date.",
+            observed_value=max(row.nav_date for row in rows).isoformat(),
+            expected_value="no future-dated NAV rows",
+            ingestion_run_id=run.id,
+        ))
+
+        current_check = "scheme_persistence"
         run.records_seen = len(rows)
         schemes_created = records_written = conflicts = 0
         for row in rows:
@@ -299,7 +373,33 @@ def ingest_amfi_payload(
                     "for the same scheme and effective date. Previous value retained pending reconciliation."
                 )
                 conflicts += 1
+                db.add(DataQualityCheck(
+                    provider_code=provider_code,
+                    dataset=dataset,
+                    check_type="nav_value_conflict",
+                    entity_type="nav_observation",
+                    entity_id=observation.id,
+                    status="warning",
+                    severity="warning",
+                    message="Incoming AMFI NAV differs from the retained observation for the same scheme and effective date.",
+                    observed_value=str(row.nav),
+                    expected_value=str(observation.nav),
+                    ingestion_run_id=run.id,
+                ))
 
+        db.add(DataQualityCheck(
+            provider_code=provider_code,
+            dataset=dataset,
+            check_type="scheme_persistence",
+            entity_type="ingestion_run",
+            entity_id=run.id,
+            status="passed",
+            severity="info",
+            message="Scheme metadata, identifier history, and NAV observations were persisted atomically.",
+            observed_value=str(records_written),
+            expected_value="all accepted rows committed without partial writes",
+            ingestion_run_id=run.id,
+        ))
         run.records_seen = len(rows)
         run.records_written = records_written
         run.status = "completed_with_warnings" if conflicts else "completed"
@@ -323,6 +423,19 @@ def ingest_amfi_payload(
             failed_run.status = "failed"
             failed_run.finished_at = utc_now()
             failed_run.error_message = str(exc)[:4000]
+            db.add(DataQualityCheck(
+                provider_code=provider_code,
+                dataset=dataset,
+                check_type=current_check,
+                entity_type="ingestion_run",
+                entity_id=failed_run.id,
+                status="failed",
+                severity="error",
+                message=str(exc)[:4000],
+                observed_value=None,
+                expected_value="ingestion quality gate passed",
+                ingestion_run_id=failed_run.id,
+            ))
             db.commit()
         raise
 
