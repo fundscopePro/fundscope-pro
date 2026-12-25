@@ -38,7 +38,27 @@ class FundScheme(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     provider: Mapped[Provider] = relationship(back_populates="schemes")
     identifiers: Mapped[list["SchemeIdentifier"]] = relationship(back_populates="scheme", cascade="all, delete-orphan")
+    metadata_snapshots: Mapped[list["SchemeMetadataSnapshot"]] = relationship(back_populates="scheme", cascade="all, delete-orphan")
     observations: Mapped[list["NavObservation"]] = relationship(back_populates="scheme")
+
+
+class SchemeMetadataSnapshot(Base):
+    """Immutable source-linked snapshot of a scheme's descriptive metadata."""
+    __tablename__ = "scheme_metadata_snapshots"
+    __table_args__ = (
+        UniqueConstraint("scheme_id", "raw_source_archive_id", name="uq_scheme_metadata_archive"),
+        Index("ix_scheme_metadata_scheme_captured", "scheme_id", "captured_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="CASCADE"), index=True)
+    raw_source_archive_id: Mapped[int] = mapped_column(ForeignKey("raw_source_archives.id"), index=True)
+    effective_date: Mapped[date] = mapped_column(Date)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    name: Mapped[str] = mapped_column(String(300))
+    plan: Mapped[str | None] = mapped_column(String(40))
+    option: Mapped[str | None] = mapped_column(String(60))
+    category: Mapped[str | None] = mapped_column(String(120))
+    scheme: Mapped[FundScheme] = relationship(back_populates="metadata_snapshots")
 
 
 class SchemeIdentifier(Base):
