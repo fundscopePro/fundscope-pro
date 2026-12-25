@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FundCatalogue } from "./FundCatalogue";
+import { TransparencyDashboard } from "./TransparencyDashboard";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
@@ -98,6 +99,8 @@ function App() {
 
               <section className="integrity-panel"><div className="integrity-icon"><ShieldCheck size={20}/></div><div><span className="eyebrow">DATA INTEGRITY</span><h3>No sample financial figures. No invented performance.</h3><p>Financial data will be shown only after source integration, validation and the required approval gates. Unsupported metrics remain unavailable.</p></div><button className="text-action" onClick={() => selectPage("Data Transparency")}>How we verify data <ArrowUpRight size={14}/></button></section>
             </>
+          ) : active === "Data Transparency" ? (
+            <TransparencyDashboard />
           ) : active === "Mutual Funds" || active === "SIF Explorer" ? (
             <FundCatalogue key={active} fundType={active === "SIF Explorer" ? "sif" : "mutual_fund"} />
           ) : (
