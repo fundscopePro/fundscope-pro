@@ -149,3 +149,6 @@ class DataQualityCheck(Base):
     observed_value: Mapped[str | None] = mapped_column(String(200))
     expected_value: Mapped[str | None] = mapped_column(String(200))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    ingestion_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ingestion_runs.id", ondelete="SET NULL"), index=True
+    )
