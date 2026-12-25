@@ -26,8 +26,21 @@ def upgrade():
     op.create_index("ix_scheme_metadata_snapshots_raw_source_archive_id", "scheme_metadata_snapshots", ["raw_source_archive_id"])
     op.create_index("ix_scheme_metadata_scheme_captured", "scheme_metadata_snapshots", ["scheme_id", "captured_at"])
 
+    # Allow a retired ISIN to become valid again in a later effective period.
+    with op.batch_alter_table("scheme_identifiers") as batch_op:
+        batch_op.drop_constraint("uq_scheme_identifier", type_="unique")
+        batch_op.create_unique_constraint(
+            "uq_scheme_identifier_period",
+            ["scheme_id", "identifier_type", "identifier_value", "valid_from"],
+        )
+
 
 def downgrade():
+    with op.batch_alter_table("scheme_identifiers") as batch_op:
+        batch_op.drop_constraint("uq_scheme_identifier_period", type_="unique")
+        batch_op.create_unique_constraint(
+            "uq_scheme_identifier", ["scheme_id", "identifier_type", "identifier_value"]
+        )
     op.drop_index("ix_scheme_metadata_scheme_captured", table_name="scheme_metadata_snapshots")
     op.drop_index("ix_scheme_metadata_snapshots_raw_source_archive_id", table_name="scheme_metadata_snapshots")
     op.drop_index("ix_scheme_metadata_snapshots_scheme_id", table_name="scheme_metadata_snapshots")
