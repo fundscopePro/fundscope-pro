@@ -1,6 +1,8 @@
 # NAV data quality controls
 
-The quality-check service records mechanical validation results in `data_quality_checks`:
+The quality-check service records mechanical validation results in `data_quality_checks`. Freshness is evaluated using the `Asia/Kolkata` calendar date, consistent with AMFI NAV effective dates; future-dated observations fail the freshness check instead of appearing fresh. Naive check timestamps are treated as UTC for backwards compatibility.
+
+Checks include:
 - NAV is a positive finite decimal.
 - Raw source value agrees with the normalized NAV.
 - Latest available NAV date is within a configurable freshness window (default: five calendar days).
