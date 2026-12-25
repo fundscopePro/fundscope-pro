@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -174,5 +174,49 @@ def test_archive_failure_is_recorded_as_failed_run_without_financial_writes():
         assert "simulated durable archive outage" in failed_run.error_message
         assert failed_run.raw_source_archive_id is None
         assert db.query(RawSourceArchive).count() == 0
+        assert db.query(FundScheme).count() == 0
+        assert db.query(NavObservation).count() == 0
+
+
+
+def test_mid_transaction_failure_rolls_back_all_schemes_and_navs_but_keeps_archive(tmp_path):
+    second_row = (
+        "100002;INF000A02000;INF000A02018;Example Debt Fund - Direct Plan - Growth;"
+        "Direct Plan;Growth;21.4567;18-Dec-2026"
+    )
+    two_row_feed = (MF_FEED.rstrip() + "\n" + second_row + "\n").encode()
+
+    with make_session() as db:
+        class FailAfterFirstNavArchive:
+            def archive(self, provider_code, dataset, payload):
+                # Enable the injected failure only after the ingestion attempt
+                # and raw archive metadata have been committed.
+                db.info["inject_mid_transaction_failure"] = True
+                return LocalRawArchive(tmp_path).archive(provider_code, dataset, payload)
+
+        @event.listens_for(db, "before_flush")
+        def fail_when_second_nav_is_pending(session, flush_context, instances):
+            if not session.info.get("inject_mid_transaction_failure"):
+                return
+            if not any(isinstance(obj, NavObservation) for obj in session.new):
+                return
+            persisted_navs = session.connection().execute(
+                select(NavObservation.id)
+            ).fetchall()
+            if len(persisted_navs) >= 1:
+                raise RuntimeError("simulated failure after first NAV flush")
+
+        with pytest.raises(RuntimeError, match="simulated failure after first NAV flush"):
+            ingest_amfi_payload(
+                db, FailAfterFirstNavArchive(),
+                fund_type="mutual_fund", payload=two_row_feed,
+            )
+
+        failed_run = db.scalar(select(IngestionRun))
+        archive = db.scalar(select(RawSourceArchive))
+        assert failed_run.status == "failed"
+        assert "simulated failure after first NAV flush" in failed_run.error_message
+        assert failed_run.raw_source_archive_id == archive.id
+        assert db.query(RawSourceArchive).count() == 1
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
