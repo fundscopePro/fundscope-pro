@@ -10,6 +10,7 @@ type Source = {
   configured: boolean;
   status: string;
   last_run_at: string | null;
+  usage_terms_status: string;
 };
 type Overview = {
   coverage: {
@@ -121,7 +122,7 @@ export function TransparencyDashboard() {
           <div className="source-register-row" key={source.code}>
             <div className="source-symbol"><Database size={17}/></div>
             <div className="source-main"><strong>{source.name}</strong><small>{source.code} · {source.dataset.toUpperCase()} · {source.role.toUpperCase()}</small><a href={source.source_url} target="_blank" rel="noreferrer">Official source <span>↗</span></a></div>
-            <div className="source-status-column"><span className={`source-state ${source.status === "completed" || source.status === "completed_with_warnings" ? "source-state-active" : "source-state-pending"}`}>{source.status.replaceAll("_", " ")}</span><small>{source.configured ? "Provider configured" : "Provider not yet initialised"}</small><small>Last run: {timestamp(source.last_run_at)}</small></div>
+            <div className="source-status-column"><span className={`source-state ${source.status === "completed" || source.status === "completed_with_warnings" ? "source-state-active" : "source-state-pending"}`}>{source.status.replaceAll("_", " ")}</span><small>{source.configured ? "Provider configured" : "Provider not yet initialised"}</small><small>Usage terms: {source.usage_terms_status.replaceAll("_", " ")}</small><small>Last run: {timestamp(source.last_run_at)}</small></div>
           </div>
         ))}
       </div>
