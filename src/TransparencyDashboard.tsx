@@ -37,7 +37,8 @@ type Overview = {
   };
   quality_checks: { status_counts: Record<string, number> };
   trust_policy: {
-    verified_requires_independent_reconciliation: boolean;
+    verified_requires_primary_source_validation: boolean;
+    cross_checked_requires_independent_source: boolean;
     secondary_sources_require_licensing_or_permission: boolean;
     raw_archive_objects_are_private: boolean;
     no_sample_financial_data: boolean;
