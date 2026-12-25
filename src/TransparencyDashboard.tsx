@@ -129,7 +129,7 @@ export function TransparencyDashboard() {
 
       <div className="transparency-section-heading"><div><span className="eyebrow">TRUST & VERIFICATION</span><h3>How data is classified</h3></div></div>
       <div className="trust-policy-grid">
-        <div className="trust-policy-card"><span className="trust-state trust-verified">Verified</span><h4>Independent confirmation</h4><p>Reserved for observations validated against the authoritative primary source, including scheme identity, effective date, schema and payload integrity checks.</p></div>
+        <div className="trust-policy-card"><span className="trust-state trust-verified">Verified</span><h4>Primary-source validation</h4><p>Reserved for observations validated against the authoritative primary source, including scheme identity, effective date, schema and payload integrity checks.</p></div>
         <div className="trust-policy-card"><span className="trust-state">Cross-checked</span><h4>Independent corroboration</h4><p>Requires agreement with a genuinely independent, eligible source. Republished or syndicated copies do not count as independent evidence.</p></div>
         <div className="trust-policy-card"><span className="trust-state trust-unverified">Unverified</span><h4>Source captured, not reconciled</h4><p>The source payload is archived and traceable, but independent reconciliation has not yet been completed.</p></div>
         <div className="trust-policy-card"><span className="trust-state trust-discrepancy">Discrepancy</span><h4>Conflicting observations</h4><p>A conflicting value is retained as an issue for review. Previously stored NAV is not silently overwritten.</p></div>
