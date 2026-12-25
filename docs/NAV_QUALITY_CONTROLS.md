@@ -20,3 +20,7 @@ A passing mechanical check is **not** an independent source reconciliation and d
 Each ingestion run now persists linked audit checks for archive integrity, feed parsing, non-empty input, duplicate scheme-code integrity, NAV-date validation and atomic scheme/NAV persistence. Failed quality gates are retained against the failed run after transactional rollback. Conflicting NAV values create warning-level checks linked to the retained observation, and the previously stored NAV remains unchanged. The public transparency API exposes aggregate quality outcomes and recent run status without exposing credentials, raw storage keys or private archive objects.
 
 The quality-check and ingestion services are invoked only by controlled operational workflows. Public transparency endpoints are read-only and do not start ingestion or mutate financial records.
+
+## Public archive provenance
+NAV history may expose the archived source payload's SHA-256 digest, byte size, archive timestamp and parser version when the matching archive record exists. These fields let readers verify payload identity without exposing the private storage key, bucket path, credentials or raw archive object. Legacy observations without a linked archive record remain explicitly unlinked.
+

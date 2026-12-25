@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
-from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
+from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.archive_factory import build_raw_archive
 from app.providers.supabase_archive import SupabaseStorageArchive, ArchiveError
 
@@ -259,8 +259,14 @@ def get_scheme_nav_history(
             raise HTTPException(status_code=404, detail="Scheme not found")
         query = select(NavObservation).where(NavObservation.scheme_id == scheme.id)
         total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-        observations = db.scalars(
-            query.order_by(
+        observations = db.execute(
+            select(NavObservation, RawSourceArchive)
+            .outerjoin(
+                RawSourceArchive,
+                RawSourceArchive.storage_key == NavObservation.raw_payload_ref,
+            )
+            .where(NavObservation.scheme_id == scheme.id)
+            .order_by(
                 NavObservation.effective_date.desc(),
                 NavObservation.id.desc(),
             ).limit(limit).offset(offset)
@@ -277,8 +283,14 @@ def get_scheme_nav_history(
                     "retrieved_at": item.retrieved_at.isoformat() if item.retrieved_at else None,
                     "published_at": item.published_at.isoformat() if item.published_at else None,
                     "parser_version": item.parser_version,
+                    "source_archive": ({
+                        "sha256": archive.content_sha256,
+                        "byte_size": archive.byte_size,
+                        "archived_at": archive.retrieved_at.isoformat() if archive.retrieved_at else None,
+                        "parser_version": archive.parser_version,
+                    } if archive else None),
                 }
-                for item in observations
+                for item, archive in observations
             ],
             "total": total,
             "limit": limit,

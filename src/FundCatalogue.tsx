@@ -25,6 +25,12 @@ type NavPoint = {
   retrieved_at: string | null;
   published_at: string | null;
   parser_version: string;
+  source_archive: {
+    sha256: string;
+    byte_size: number;
+    archived_at: string | null;
+    parser_version: string;
+  } | null;
 };
 type SchemeDetail = {
   id: number;
@@ -197,8 +203,8 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
             <section className="data-panel nav-history-panel">
               <div className="data-panel-heading"><div><span className="eyebrow">HISTORICAL OBSERVATIONS</span><h3>NAV history</h3></div><span className="muted-meta">{nav.length} latest records</span></div>
               {nav.length ? (
-                <div className="nav-table-wrap"><table className="nav-table"><thead><tr><th>Effective date</th><th>NAV</th><th>Quality</th><th>Retrieved</th><th>Parser</th></tr></thead><tbody>
-                  {nav.map((item, index) => <tr key={`${item.effective_date}-${index}`}><td>{item.effective_date}</td><td className="mono-value">{item.currency} {item.nav}</td><td><TrustState state={item.quality_state}/></td><td>{formatTimestamp(item.retrieved_at)}</td><td>{item.parser_version}</td></tr>)}
+                <div className="nav-table-wrap"><table className="nav-table"><thead><tr><th>Effective date</th><th>NAV</th><th>Quality</th><th>Retrieved</th><th>Parser</th><th>Archive integrity</th></tr></thead><tbody>
+                  {nav.map((item, index) => <tr key={`${item.effective_date}-${index}`}><td>{item.effective_date}</td><td className="mono-value">{item.currency} {item.nav}</td><td><TrustState state={item.quality_state}/></td><td>{formatTimestamp(item.retrieved_at)}</td><td>{item.parser_version}</td><td>{item.source_archive ? <span className="archive-digest" title={item.source_archive.sha256}>{item.source_archive.sha256.slice(0, 12)}…<small>{item.source_archive.byte_size.toLocaleString("en-IN")} bytes</small></span> : "Not linked"}</td></tr>)}
                 </tbody></table></div>
               ) : <p className="muted-copy">No NAV observations are available for this scheme.</p>}
             </section>
