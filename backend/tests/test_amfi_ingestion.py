@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -98,6 +98,23 @@ def test_duplicate_scheme_code_rejects_entire_feed_before_scheme_or_nav_writes(t
 
         # The original payload and failed run remain traceable, but the NAV
         # transaction is rolled back in full.
+        failed_run = db.query(IngestionRun).one()
+        assert failed_run.status == "failed"
+        assert db.query(FundScheme).count() == 0
+        assert db.query(NavObservation).count() == 0
+
+
+
+def test_future_dated_nav_feed_is_archived_but_rejected_before_scheme_or_nav_writes(tmp_path):
+    future_feed = MF_FEED.replace("18-Dec-2026", "26-Dec-2026").encode()
+    retrieval_time = datetime(2026, 12, 25, 12, 0, tzinfo=timezone.utc)
+    with make_session() as db:
+        with pytest.raises(ValueError, match="future-dated NAV observations"):
+            ingest_amfi_payload(
+                db, LocalRawArchive(tmp_path), fund_type="mutual_fund",
+                payload=future_feed, retrieved_at=retrieval_time,
+            )
+
         failed_run = db.query(IngestionRun).one()
         assert failed_run.status == "failed"
         assert db.query(FundScheme).count() == 0
