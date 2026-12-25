@@ -88,7 +88,7 @@ def test_invalid_payload_is_archived_but_creates_failed_run_without_navs(tmp_pat
     "100001;INF000A01000;INF000A01018;Example Equity Fund - Direct Plan - Growth;Direct Plan;Growth;99.9999;18-Dec-2026",
 ])
 def test_duplicate_scheme_code_rejects_entire_feed_before_scheme_or_nav_writes(tmp_path, second_row):
-    duplicate_feed = MF_FEED.rstrip() + "\\n" + second_row + "\\n"
+    duplicate_feed = MF_FEED.rstrip() + "\n" + second_row + "\n"
     with make_session() as db:
         with pytest.raises(ValueError, match="duplicate scheme code 100001"):
             ingest_amfi_payload(
