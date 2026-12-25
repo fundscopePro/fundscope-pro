@@ -363,3 +363,35 @@ def test_malformed_scheme_code_rejects_whole_feed_before_financial_writes(tmp_pa
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
 
+def test_replaying_retired_historical_archive_is_idempotent(tmp_path):
+    newer_feed = MF_FEED.replace(
+        "Example Equity Fund - Direct Plan - Growth",
+        "Example Equity Fund - Direct Plan - Bonus",
+    ).replace("INF000A01000", "INF000A01099").replace(
+        "18-Dec-2026", "19-Dec-2026"
+    ).replace(";Growth;12.3456;", ";Bonus;12.4000;")
+
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        first = ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=MF_FEED.encode()
+        )
+        ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=newer_feed.encode()
+        )
+
+        # Replaying the exact first archive must not recreate a closed metadata
+        # snapshot or a duplicate effective-dated ISIN row.
+        replay = ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=MF_FEED.encode()
+        )
+
+        assert replay.status == "completed"
+        assert replay.records_written == 0
+        assert replay.archive_key == first.archive_key
+        assert db.query(SchemeMetadataSnapshot).count() == 2
+        assert db.query(SchemeIdentifier).count() == 2
+        assert db.query(NavObservation).count() == 2
+        assert db.query(RawSourceArchive).count() == 2
+        assert db.query(IngestionRun).count() == 3
+
