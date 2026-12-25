@@ -27,3 +27,9 @@ Retain conflicting observations, label the discrepancy and use documented preced
 - `stale`: the observation fails a documented provider/dataset freshness rule.
 - A successful parser or ingestion run does not automatically promote NAV observations to `verified` or `cross_checked`.
 
+## Scheme lifecycle state
+- A scheme's `active` flag is a governed lifecycle state, not a side effect of receiving a NAV row.
+- A new scheme discovered in an accepted authoritative feed may be created as active.
+- Subsequent feed presence or metadata refresh must not silently reactivate a scheme that was explicitly marked inactive.
+- Reactivation requires a separate, auditable lifecycle reconciliation based on authoritative evidence; historical feed replay must not change lifecycle state.
+- Feed absence alone must not be treated as proof of discontinuation.

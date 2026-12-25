@@ -62,6 +62,28 @@ def test_repeated_payload_does_not_duplicate_schemes_or_navs(tmp_path):
         assert db.query(Provider).count() == 1
 
 
+def test_ingestion_does_not_reactivate_a_manually_inactive_scheme(tmp_path):
+    next_day_feed = MF_FEED.replace("18-Dec-2026", "19-Dec-2026").replace(
+        "12.3456", "12.4000"
+    )
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        scheme = db.scalar(select(FundScheme))
+        scheme.active = False
+        db.commit()
+
+        result = ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=next_day_feed.encode()
+        )
+        db.refresh(scheme)
+
+        assert result.status == "completed"
+        assert scheme.active is False
+        assert scheme.name == "Example Equity Fund - Direct Plan - Growth"
+        assert db.query(NavObservation).count() == 2
+
+
 def test_changed_nav_is_flagged_not_silently_overwritten(tmp_path):
     changed = MF_FEED.replace("12.3456", "12.9999").encode()
     with make_session() as db:
