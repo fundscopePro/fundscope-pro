@@ -79,8 +79,8 @@ function TrustState({ state }: { state: string }) {
   return <span className={`trust-state trust-${state}`}>{label}</span>;
 }
 
-export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: FundType; enableFilters?: boolean }) {
-  const [query, setQuery] = useState("");
+export function FundCatalogue({ fundType, enableFilters = false, initialQuery = "" }: { fundType?: FundType; enableFilters?: boolean; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("");
   const [plan, setPlan] = useState("");
   const [option, setOption] = useState("");
@@ -94,6 +94,11 @@ export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: 
   const [transparency, setTransparency] = useState<Transparency | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    setQuery(initialQuery);
+    setPage(0);
+  }, [initialQuery]);
 
   useEffect(() => {
     const controller = new AbortController();

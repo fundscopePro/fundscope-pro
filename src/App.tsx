@@ -33,6 +33,7 @@ const descriptions: Record<string, string> = {
 
 function App() {
   const [active, setActive] = useState("Overview");
+  const [globalQuery, setGlobalQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const activeDescription = descriptions[active];
 
@@ -73,7 +74,11 @@ function App() {
           <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={19}/></button>
           <div className="breadcrumb">PLATFORM <span>/</span> {active.toUpperCase()}</div>
           <div className="header-actions">
-            <div className="global-search"><Search size={15}/><span>Search schemes and identifiers</span><kbd>⌘ K</kbd></div>
+            <form className="global-search" onSubmit={(event) => { event.preventDefault(); selectPage("Screener"); }}>
+              <Search size={15}/>
+              <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} placeholder="Search schemes and identifiers" aria-label="Global scheme search"/>
+              <button type="submit" aria-label="Run global search"><kbd>ENTER</kbd></button>
+            </form>
             <button className="icon-button" aria-label="Help"><CircleHelp size={18}/></button>
             <button className="icon-button" aria-label="Notifications"><Bell size={18}/></button>
             <div className="profile-chip">GUEST <span>PUBLIC</span></div>
@@ -108,7 +113,7 @@ function App() {
           ) : active === "Compare" ? (
             <FundCompare />
           ) : active === "Screener" ? (
-            <FundCatalogue key={active} enableFilters />
+            <FundCatalogue key={active} enableFilters initialQuery={globalQuery} />
           ) : active === "Mutual Funds" || active === "SIF Explorer" ? (
             <FundCatalogue key={active} fundType={active === "SIF Explorer" ? "sif" : "mutual_fund"} />
           ) : (
