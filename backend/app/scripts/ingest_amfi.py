@@ -12,8 +12,16 @@ from app.providers.archive_factory import create_production_archive_store
 from app.services.amfi_ingestion import ingest_latest_amfi_feed
 
 
+SUCCESS_STATUSES = {"completed", "completed_with_warnings"}
+
+
+def is_successful_ingestion_status(status: str) -> bool:
+    """Warnings indicate a completed ingestion requiring reconciliation, not a failed run."""
+    return status in SUCCESS_STATUSES
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.Argument(description=__doc__)
     parser.add_argument(
         "--fund-type",
         choices=("mutual_fund", "sif", "both"),
@@ -58,7 +66,7 @@ def main() -> int:
                     "conflicts": result.conflicts,
                     "archive_key": result.archive_key,
                 }, sort_keys=True))
-                if result.status != "completed":
+                if not is_successful_ingestion_status(result.status):
                     return 2
         return 0
     finally:
