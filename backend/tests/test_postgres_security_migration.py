@@ -45,6 +45,16 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
             ).scalar_one()
             assert rls_enabled is True, f"RLS is not enabled on {table}"
 
+        # Existing function grants, including PostgreSQL's implicit PUBLIC
+        # execution privilege, are revoked.
+        for function in ("security_existing_function_test()",):
+            for role in ("anon", "authenticated"):
+                allowed = connection.execute(
+                    text("SELECT has_function_privilege(:role, :function_name, 'EXECUTE')"),
+                    {"role": role, "function_name": f"public.{function}"},
+                ).scalar_one()
+                assert allowed is False, f"{role} unexpectedly can execute {function}"
+
         # Existing sequence grants are revoked too.
         sequences = connection.execute(
             text(
@@ -89,7 +99,31 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 "(id BIGSERIAL PRIMARY KEY)"
             )
         )
+        connection.execute(
+            text(
+                "CREATE FUNCTION public.security_default_postgres_function_test() "
+                "RETURNS integer LANGUAGE sql AS 'SELECT 1'"
+            )
+        )
+        connection.execute(text("SET ROLE supabase_admin"))
+        connection.execute(
+            text(
+                "CREATE FUNCTION public.security_default_supabase_admin_function_test() "
+                "RETURNS integer LANGUAGE sql AS 'SELECT 1'"
+            )
+        )
         connection.execute(text("RESET ROLE"))
+
+        for function in (
+            "security_default_postgres_function_test()",
+            "security_default_supabase_admin_function_test()",
+        ):
+            for role in ("anon", "authenticated"):
+                allowed = connection.execute(
+                    text("SELECT has_function_privilege(:role, :function_name, 'EXECUTE')"),
+                    {"role": role, "function_name": f"public.{function}"},
+                ).scalar_one()
+                assert allowed is False, f"{role} can execute future function {function}"
 
         for table in (
             "security_default_postgres_test",
@@ -117,6 +151,13 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
             text(
                 "DROP TABLE public.security_default_postgres_test, "
                 "public.security_default_supabase_admin_test"
+            )
+        )
+        connection.execute(
+            text(
+                "DROP FUNCTION public.security_existing_function_test(), "
+                "public.security_default_postgres_function_test(), "
+                "public.security_default_supabase_admin_function_test()"
             )
         )
 
