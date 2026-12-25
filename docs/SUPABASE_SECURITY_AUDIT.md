@@ -37,13 +37,12 @@ This finding is not a confirmed public data disclosure. The inspected tables wer
 7. Never use user-editable `raw_user_meta_data` for authorization. Keep role/tenant claims in trusted server-controlled metadata, and account for token refresh before relying on updated claims.
 8. Keep Supabase service-role/secret keys server-side only. Never place them in Vite variables or browser bundles.
 
+## Implemented code hardening (not yet applied to production)
+
+- Migration file `backend/migrations/versions/0008_restrict_public_schema_access.py` (revision `0008_public_schema_acl`) is merged in PR #72. It enables RLS on current application tables, revokes all table/sequence/function privileges from `anon` and `authenticated`, and removes matching default privileges for `postgres` and optional `supabase_admin`.
+- A dedicated PostgreSQL 17 CI job provisions Supabase-like roles with broad grants, runs the full migration chain, and verifies current and future table/sequence access. The PostgreSQL security job passed, as did backend, frontend and backend-container checks.
+- The migration is merged into GitHub `main` but has not been applied to production. Production database remains at `0003_data_quality_checks`. Applying `0004–0008` requires explicit production-change approval.
+
 ## Change gate
 
-This audit is documentation only. Production privilege changes, RLS policies, schema migrations and Auth configuration require a reviewed implementation and explicit production-change approval. Production MF/SIF ingestion remains separately paused.
-
-## Proposed hardening implementation
-
-- Migration `0008_restrict_public_schema_access` is being added to the codebase to enable RLS on the current application tables and revoke all table, sequence, and function privileges from `anon` and `authenticated`.
-- The migration removes matching default privileges for objects created by `postgres` and conditionally for `supabase_admin`, preventing new public tables/sequences/functions from inheriting broad client grants.
-- A dedicated PostgreSQL 17 CI job provisions Supabase-like roles with intentionally broad grants, runs the complete migration chain, and tests existing objects and future objects created by both owner roles.
-- This is a proposed code change only. It has not been applied to production; production migration approval remains required. The public catalogue continues to be served by FastAPI.
+Production grants, policies, schema migrations and Auth configuration must be reviewed and explicitly approved before applying to production. Production MF/SIF ingestion remains separately paused. The public catalogue continues to be served by FastAPI.
