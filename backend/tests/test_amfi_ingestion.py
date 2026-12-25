@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
-from app.models import FundScheme, IngestionRun, NavObservation, Provider
+from app.models import FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive
 from app.providers.raw_archive import LocalRawArchive
 from app.services.amfi_ingestion import ingest_amfi_payload
 
@@ -44,6 +44,10 @@ def test_ingests_mf_and_sif_payloads_with_source_traceability(tmp_path, fund_typ
         assert observation.quality_state == "unverified"
         assert observation.raw_value == "12.3456" if fund_type == "mutual_fund" else observation.raw_value == "10.9975"
         assert observation.effective_date == date(2026, 12, 18)
+        run = db.scalar(select(IngestionRun))
+        archive = db.scalar(select(RawSourceArchive))
+        assert run.raw_source_archive_id == archive.id
+        assert archive.storage_key == result.archive_key
 
 
 def test_repeated_payload_does_not_duplicate_schemes_or_navs(tmp_path):
