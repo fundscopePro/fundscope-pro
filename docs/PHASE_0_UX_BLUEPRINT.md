@@ -1,6 +1,6 @@
 # Fundscope Pro — Phase 0 Product and UX Blueprint
 
-> Status: proposed blueprint for review. This document specifies product experience and evidence requirements; it does not authorize data ingestion, paid-provider integration, private-account launch, or regulated services.
+> Status: product-owner approved for the current build direction; future changes remain possible. This document specifies product experience and evidence requirements; it does not authorize data ingestion, paid-provider integration, private-account launch, or regulated services.
 
 ## 1. Product promise
 
