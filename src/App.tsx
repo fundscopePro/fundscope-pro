@@ -3,6 +3,7 @@ import { FundCatalogue } from "./FundCatalogue";
 import { TransparencyDashboard } from "./TransparencyDashboard";
 import { FundCompare } from "./FundCompare";
 import { ResearchLab } from "./ResearchLab";
+import { LearnCenter } from "./LearnCenter";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
@@ -108,6 +109,8 @@ function App() {
             </>
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
+          ) : active === "Learn" ? (
+            <LearnCenter />
           ) : active === "Research Lab" ? (
             <ResearchLab />
           ) : active === "Compare" ? (
