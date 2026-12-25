@@ -153,3 +153,26 @@ def test_nav_after_india_calendar_day_is_rejected_before_utc_midnight(tmp_path):
         assert db.query(IngestionRun).one().status == "failed"
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
+
+
+
+def test_archive_failure_is_recorded_as_failed_run_without_financial_writes():
+    class FailingArchiveStore:
+        def archive(self, provider_code, dataset, payload):
+            raise RuntimeError("simulated durable archive outage")
+
+    with make_session() as db:
+        with pytest.raises(RuntimeError, match="simulated durable archive outage"):
+            ingest_amfi_payload(
+                db, FailingArchiveStore(),
+                fund_type="mutual_fund", payload=MF_FEED.encode(),
+            )
+
+        failed_run = db.scalar(select(IngestionRun))
+        assert failed_run is not None
+        assert failed_run.status == "failed"
+        assert "simulated durable archive outage" in failed_run.error_message
+        assert failed_run.raw_source_archive_id is None
+        assert db.query(RawSourceArchive).count() == 0
+        assert db.query(FundScheme).count() == 0
+        assert db.query(NavObservation).count() == 0

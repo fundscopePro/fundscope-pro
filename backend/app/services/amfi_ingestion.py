@@ -110,21 +110,23 @@ def ingest_amfi_payload(
         records_written=0,
     )
     db.add(run)
-    archive, _ = archive_source_payload(
-        db, archive_store,
-        provider_code=provider_code,
-        dataset=dataset,
-        source_url=source_url,
-        payload=payload,
-        parser_version=PARSER_VERSION,
-        retrieved_at=retrieved_at,
-    )
-    run.raw_source_archive_id = archive.id
-    db.flush()
-    # Persist the original response and run record before parsing or writing NAVs.
+    # Persist the attempt first so archive-service failures are auditable too.
+    # No scheme or NAV data is written until the exact payload is durably archived.
     db.commit()
 
     try:
+        archive, _ = archive_source_payload(
+            db, archive_store,
+            provider_code=provider_code,
+            dataset=dataset,
+            source_url=source_url,
+            payload=payload,
+            parser_version=PARSER_VERSION,
+            retrieved_at=retrieved_at,
+        )
+        run.raw_source_archive_id = archive.id
+        db.commit()
+
         content = payload.decode("utf-8-sig")
         rows = parse_amfi_nav(content, fund_type=fund_type)
         if not rows:

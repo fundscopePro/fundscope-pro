@@ -7,7 +7,9 @@ Checks include:
 - Raw source value agrees with the normalized NAV.
 - Latest available NAV date is within a configurable freshness window (default: five calendar days).
 
-Every ingestion run now stores a direct nullable foreign-key reference to the exact raw-source archive metadata row. This makes successful and failed runs traceable to the archived payload; the archive metadata remains retained independently of NAV transaction rollback.
+An ingestion attempt is committed before the archive operation begins so that durable-storage outages are recorded as failed runs. Scheme and NAV writes remain blocked until the exact source payload is archived and its metadata reference is committed. Archive failures therefore leave an auditable failed run with no archive reference and no financial writes.
+
+Every successfully archived ingestion run stores a direct nullable foreign-key reference to the exact raw-source archive metadata row. This makes successful and failed runs traceable to the archived payload; the archive metadata remains retained independently of NAV transaction rollback.
 
 The ingestion boundary also rejects any repeated provider scheme code within one feed snapshot before scheme or NAV writes. Identical duplicates and conflicting duplicates both fail the complete feed; the archived raw payload and failed ingestion run remain traceable, while the NAV transaction is rolled back. This is a structural feed-integrity guard, not a claim that row counts prove source completeness.
 
