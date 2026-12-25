@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
 from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
@@ -141,11 +141,20 @@ def search_schemes(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
-    """Search the public fund catalogue with bounded pagination."""
+    """Search public schemes by name, provider scheme code or effective-dated identifier."""
     with SessionLocal() as db:
         query = select(FundScheme).where(FundScheme.active.is_(True))
         if q and q.strip():
-            query = query.where(FundScheme.name.ilike(f"%{q.strip()}%"))
+            pattern = f"%{q.strip()}%"
+            identifier_match = select(SchemeIdentifier.id).where(
+                SchemeIdentifier.scheme_id == FundScheme.id,
+                SchemeIdentifier.identifier_value.ilike(pattern),
+            ).exists()
+            query = query.where(or_(
+                FundScheme.name.ilike(pattern),
+                FundScheme.provider_scheme_code.ilike(pattern),
+                identifier_match,
+            ))
         if fund_type:
             query = query.where(FundScheme.fund_type == fund_type)
         if category and category.strip():
