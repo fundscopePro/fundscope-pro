@@ -24,3 +24,6 @@ The quality-check and ingestion services are invoked only by controlled operatio
 ## Public archive provenance
 NAV history may expose the archived source payload's SHA-256 digest, byte size, archive timestamp and parser version when the matching archive record exists. These fields let readers verify payload identity without exposing the private storage key, bucket path, credentials or raw archive object. Legacy observations without a linked archive record remain explicitly unlinked.
 
+## Referential archive linkage
+New NAV observations store a nullable foreign key to the exact `raw_source_archives` metadata row. Migration `0007_nav_source_archive_link` backfills existing rows by matching the prior private storage-key reference and leaves unmatched legacy observations unlinked. Public NAV history joins through the foreign key and exposes only checksum/size/timestamp/parser metadata, never the storage key.
+
