@@ -152,7 +152,8 @@ def test_transparency_endpoint_never_promotes_unverified_nav_to_verified(fund_ap
     payload = response.json()
     assert payload["nav"]["quality_state"] == "unverified"
     assert payload["nav"]["freshness_assessment"] == "not_assessed"
-    assert payload["trust_policy"]["verified_requires_independent_reconciliation"] is True
+    assert payload["trust_policy"]["verified_requires_primary_source_validation"] is True
+    assert payload["trust_policy"]["cross_checked_requires_independent_source"] is True
     assert payload["coverage"]["nav_observations"] == 1
 
 
@@ -184,6 +185,7 @@ def test_transparency_overview_aggregates_coverage_without_claiming_freshness(fu
     assert payload["coverage"]["nav_quality_states"] == {"unverified": 1}
     assert payload["latest_data"]["freshness_assessment"] == "not_assessed"
     assert payload["ingestion_runs"]["recent"] == []
-    assert payload["trust_policy"]["verified_requires_independent_reconciliation"] is True
+    assert payload["trust_policy"]["verified_requires_primary_source_validation"] is True
+    assert payload["trust_policy"]["cross_checked_requires_independent_source"] is True
     assert payload["trust_policy"]["raw_archive_objects_are_private"] is True
 
