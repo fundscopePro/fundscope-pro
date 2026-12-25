@@ -78,3 +78,10 @@ Supabase objects are content-addressed at `<provider>/<dataset>/<sha256>.raw`. D
 The ingestion service accepts only the configured official AMFI MF and SIF endpoints. It archives the exact response bytes and commits archive metadata before parsing or writing NAV observations. Repeated ingestion is idempotent. A changed NAV for an existing scheme/date is marked as a discrepancy rather than silently overwriting the prior value. New observations remain `unverified` until independent reconciliation exists.
 
 The service is intentionally **not** exposed through a public route or automatic scheduler. Wiring the durable archive adapter does not start ingestion and does not import live NAV data. A separately reviewed operational test and explicit approval are required before the first production feed run.
+
+
+## Supabase public-schema access boundary
+
+The browser application calls the FastAPI API and does not access the Supabase Data API directly. PostgreSQL migration `0008_restrict_public_schema_access` therefore enables RLS on the current application tables and revokes direct table, sequence, and function privileges from the `anon` and `authenticated` database roles. It also removes broad default privileges for objects created by `postgres` and, when present, `supabase_admin`. Public catalogue reads remain served by FastAPI.
+
+The migration is PostgreSQL-specific; SQLite migration tests skip its privilege statements. A dedicated PostgreSQL 17 CI job provisions Supabase-like roles and intentionally broad default grants, runs the full migration chain, and verifies existing and future-object privileges. This code migration is not applied to production until the production schema-change gate is explicitly approved.
