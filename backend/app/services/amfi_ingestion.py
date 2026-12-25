@@ -119,6 +119,7 @@ def ingest_amfi_payload(
         parser_version=PARSER_VERSION,
         retrieved_at=retrieved_at,
     )
+    run.raw_source_archive_id = archive.id
     db.flush()
     # Persist the original response and run record before parsing or writing NAVs.
     db.commit()
