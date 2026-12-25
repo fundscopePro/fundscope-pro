@@ -173,9 +173,20 @@ def ingest_amfi_payload(
                 )
                 .limit(1)
             )
-            if latest_metadata is None or any(
-                getattr(latest_metadata, field) != value
-                for field, value in metadata_values.items()
+            existing_metadata_snapshot = db.scalar(
+                select(SchemeMetadataSnapshot).where(
+                    SchemeMetadataSnapshot.scheme_id == scheme.id,
+                    SchemeMetadataSnapshot.raw_source_archive_id == archive.id,
+                )
+            )
+            if (
+                existing_metadata_snapshot is None
+                and (
+                    latest_metadata is None or any(
+                        getattr(latest_metadata, field) != value
+                        for field, value in metadata_values.items()
+                    )
+                )
             ):
                 db.add(SchemeMetadataSnapshot(
                     scheme_id=scheme.id,
@@ -203,6 +214,17 @@ def ingest_amfi_payload(
             for identifier_type, identifier_value in identifiers:
                 if not identifier_value:
                     continue
+                existing_identifier_period = db.scalar(
+                    select(SchemeIdentifier).where(
+                        SchemeIdentifier.scheme_id == scheme.id,
+                        SchemeIdentifier.identifier_type == identifier_type,
+                        SchemeIdentifier.identifier_value == identifier_value,
+                        SchemeIdentifier.valid_from == row.nav_date,
+                    )
+                )
+                if existing_identifier_period is not None:
+                    continue
+
                 active_identifiers = db.scalars(
                     select(SchemeIdentifier).where(
                         SchemeIdentifier.scheme_id == scheme.id,
