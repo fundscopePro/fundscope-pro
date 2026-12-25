@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
-from app.models import FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive
+from app.models import FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.raw_archive import LocalRawArchive
 from app.services.amfi_ingestion import ingest_amfi_payload
 
@@ -241,3 +241,63 @@ def test_non_completed_ingestion_statuses_are_not_successful(status):
     from app.scripts.ingest_amfi import is_successful_ingestion_status
 
     assert is_successful_ingestion_status(status) is False
+
+
+def test_scheme_metadata_changes_are_preserved_as_source_linked_history(tmp_path):
+    changed_feed = MF_FEED.replace(
+        "Example Equity Fund - Direct Plan - Growth",
+        "Example Equity Fund - Direct Plan - Bonus",
+    ).replace("INF000A01000", "INF000A01099").replace(
+        "18-Dec-2026", "19-Dec-2026"
+    ).replace(";Growth;12.3456;", ";Bonus;12.4000;")
+
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=changed_feed.encode())
+
+        scheme = db.scalar(select(FundScheme))
+        history = db.scalars(
+            select(SchemeMetadataSnapshot)
+            .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
+            .order_by(SchemeMetadataSnapshot.effective_date)
+        ).all()
+        assert len(history) == 2
+        assert history[0].name == "Example Equity Fund - Direct Plan - Growth"
+        assert history[1].name == "Example Equity Fund - Direct Plan - Bonus"
+        assert history[0].raw_source_archive_id != history[1].raw_source_archive_id
+        assert scheme.name == "Example Equity Fund - Direct Plan - Bonus"
+
+
+def test_changed_isin_closes_previous_validity_and_starts_new_period(tmp_path):
+    changed_feed = MF_FEED.replace("INF000A01000", "INF000A01099").replace(
+        "18-Dec-2026", "19-Dec-2026"
+    ).replace("12.3456", "12.4000")
+
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=changed_feed.encode())
+
+        identifiers = db.scalars(
+            select(SchemeIdentifier).where(SchemeIdentifier.identifier_type == "ISIN")
+            .order_by(SchemeIdentifier.valid_from)
+        ).all()
+        assert len(identifiers) == 2
+        assert identifiers[0].identifier_value == "INF000A01000"
+        assert identifiers[0].valid_to == date(2026, 12, 18)
+        assert identifiers[1].identifier_value == "INF000A01099"
+        assert identifiers[1].valid_from == date(2026, 12, 19)
+        assert identifiers[1].valid_to is None
+
+
+def test_unchanged_scheme_metadata_does_not_create_daily_history_noise(tmp_path):
+    next_day_feed = MF_FEED.replace("18-Dec-2026", "19-Dec-2026").replace(
+        "12.3456", "12.4000"
+    )
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=next_day_feed.encode())
+        assert db.query(SchemeMetadataSnapshot).count() == 1
+
