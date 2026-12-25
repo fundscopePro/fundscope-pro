@@ -77,7 +77,7 @@ def parse_amfi_nav(content: str, *, fund_type: str = "mutual_fund") -> list[Amfi
             # The parser is also used to assert that MF and SIF identifiers
             # stay isolated; a well-formed row for the other feed is ignored.
             if fund_type == "mutual_fund" and re.fullmatch(
-                r"SIF-\\d+", parts[0], flags=re.IGNORECASE
+                r"SIF-\d+", parts[0], flags=re.IGNORECASE
             ):
                 continue
             if fund_type == "sif" and parts[0].isdigit():
