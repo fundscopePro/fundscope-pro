@@ -14,3 +14,7 @@
 
 ## Integration gate
 Before enabling an adapter, record owner, official documentation/endpoint, authentication, licence/terms, allowed use, refresh policy, schema, failure policy and permitted test fixtures. A public website does not imply an authorised data feed.
+
+## Current AMFI usage status
+The source register exposes AMFI MF and SIF feed endpoints as primary-source references, but `usage_terms_status=review_required` remains in force. Technical access, a successful archive, or a public endpoint does not establish rights to redistribute, republish or commercially use the data. Resolve the applicable AMFI terms and obtain any required permissions before public financial-data publication or commercial use.
+
