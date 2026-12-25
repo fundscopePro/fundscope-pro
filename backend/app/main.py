@@ -82,6 +82,7 @@ def list_sources() -> list[dict]:
             "role": "primary",
             "dataset": "mutual_fund",
             "source_url": "https://portal.amfiindia.com/spages/NAVAll.txt",
+            "usage_terms_status": "review_required",
         },
         {
             "code": "AMFI_SIF",
@@ -89,6 +90,7 @@ def list_sources() -> list[dict]:
             "role": "primary",
             "dataset": "sif",
             "source_url": "https://portal.amfiindia.com/spages/SIF_NAVAll.txt",
+            "usage_terms_status": "review_required",
         },
     ]
     with SessionLocal() as db:

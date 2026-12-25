@@ -41,6 +41,7 @@ type Source = {
   configured: boolean;
   status: string;
   last_run_at: string | null;
+  usage_terms_status: string;
 };
 
 type DashboardData = { overview: Overview; sources: Source[] };
@@ -118,7 +119,7 @@ export function OverviewDashboard() {
         <div className="data-panel overview-source-panel">
           <div className="data-panel-heading"><div><span className="eyebrow">OFFICIAL FEED REGISTER</span><h3>Source connections</h3></div><Database size={18}/></div>
           {sources.length ? sources.map((source) => <div className="overview-source-row" key={source.code}>
-            <div><strong>{source.name}</strong><small>{source.code} · {source.role.toUpperCase()}</small><small>Last run: {formatDate(source.last_run_at)}</small></div>
+            <div><strong>{source.name}</strong><small>{source.code} · {source.role.toUpperCase()}</small><small>Usage terms: {source.usage_terms_status.replaceAll("_", " ")}</small><small>Last run: {formatDate(source.last_run_at)}</small></div>
             <div className="overview-source-status"><span className={source.configured ? "status-dot" : "status-dot muted-dot"}/><span>{source.status.replaceAll("_", " ").toUpperCase()}</span></div>
           </div>) : <p className="muted-copy">Source register is not available.</p>}
         </div>
