@@ -33,12 +33,18 @@ def _parse_date(value: str) -> date:
 
 
 def parse_amfi_nav(content: str, *, fund_type: str = "mutual_fund") -> list[AmfiNavRow]:
-    """Parse AMFI's current eight-column or legacy six-column MF/SIF feed."""
+    """Parse AMFI's current eight-column or legacy six-column MF/SIF feed.
+
+    Lines that are not scheme records (section headings, headers and separators)
+    are ignored. Once a line has a valid MF/SIF scheme-code shape, however, any
+    malformed field fails the entire parse. This prevents a partially malformed
+    feed from being accepted as a complete dataset.
+    """
     if fund_type not in {"mutual_fund", "sif"}:
         raise ValueError("fund_type must be 'mutual_fund' or 'sif'")
     rows: list[AmfiNavRow] = []
     fund_house = scheme_type = category = None
-    for raw in content.replace("\ufeff", "").splitlines():
+    for line_number, raw in enumerate(content.replace("\ufeff", "").splitlines(), start=1):
         line = raw.strip()
         if not line:
             continue
@@ -56,26 +62,37 @@ def parse_amfi_nav(content: str, *, fund_type: str = "mutual_fund") -> list[Amfi
             else:
                 fund_house, scheme_type, category = line, None, None
             continue
+
         valid_code = (
             bool(re.fullmatch(r"SIF-\d+", parts[0], flags=re.IGNORECASE))
             if fund_type == "sif" else parts[0].isdigit()
         )
         if not valid_code:
             continue
-        if len(parts) >= 8:
-            code, isin1, isin2, name, plan, option, nav_text, date_text = parts[:8]
-        elif len(parts) >= 6:
-            code, isin1, isin2, name, nav_text, date_text = parts[:6]
+
+        if len(parts) == 8:
+            code, isin1, isin2, name, plan, option, nav_text, date_text = parts
+        elif len(parts) == 6:
+            code, isin1, isin2, name, nav_text, date_text = parts
             plan = option = None
         else:
-            continue
+            raise ValueError(
+                f"Malformed AMFI scheme row at line {line_number}: expected 6 or 8 columns, got {len(parts)}"
+            )
+
         try:
             nav = Decimal(nav_text.replace(",", ""))
+        except InvalidOperation as exc:
+            raise ValueError(f"Malformed AMFI NAV at line {line_number}") from exc
+        try:
             nav_date = _parse_date(date_text)
-        except (InvalidOperation, ValueError):
-            continue
-        if not nav.is_finite() or nav <= 0 or not name:
-            continue
+        except ValueError as exc:
+            raise ValueError(f"Malformed AMFI NAV date at line {line_number}") from exc
+        if not nav.is_finite() or nav <= 0:
+            raise ValueError(f"AMFI NAV must be a positive finite decimal at line {line_number}")
+        if not name:
+            raise ValueError(f"AMFI scheme name is missing at line {line_number}")
+
         rows.append(AmfiNavRow(
             scheme_code=code,
             isin_growth_or_payout=isin1 if isin1 and isin1 != "-" else None,

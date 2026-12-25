@@ -1,4 +1,6 @@
 from decimal import Decimal
+import pytest
+
 from app.providers.amfi import parse_amfi_nav
 
 
@@ -31,14 +33,29 @@ def test_keeps_legacy_six_column_compatibility():
     assert rows[0].raw_nav_value == "12.3400"
 
 
-def test_rejects_zero_non_finite_and_malformed_rows():
+@pytest.mark.parametrize("row, message", [
+    ("100;-;-;Zero Fund;Direct Plan;Growth;0.0000;21-May-2026", "positive finite"),
+    ("101;-;-;Invalid Fund;Direct Plan;Growth;NaN;21-May-2026", "positive finite"),
+    ("102;-;-;Bad Date;Direct Plan;Growth;10.0000;not-a-date", "NAV date"),
+    ("103;-;-;Short Row;Direct Plan;Growth;10.0000", "expected 6 or 8 columns"),
+    ("104;-;-;;Direct Plan;Growth;10.0000;21-May-2026", "scheme name is missing"),
+])
+def test_rejects_malformed_recognized_scheme_rows(row, message):
+    with pytest.raises(ValueError, match=message):
+        parse_amfi_nav("AMC\n" + row + "\n")
+
+
+def test_does_not_accept_partial_feed_when_a_recognized_row_is_malformed():
     content = """AMC
-100;-;-;Zero Fund;Direct Plan;Growth;0.0000;21-May-2026
+100;-;-;Valid Fund;Direct Plan;Growth;10.0000;21-May-2026
 101;-;-;Invalid Fund;Direct Plan;Growth;NaN;21-May-2026
-102;-;-;Bad Date;Direct Plan;Growth;10.0000;not-a-date
-not-a-row
 """
-    assert parse_amfi_nav(content) == []
+    with pytest.raises(ValueError, match="positive finite"):
+        parse_amfi_nav(content)
+
+
+def test_ignores_non_scheme_lines():
+    assert parse_amfi_nav("Scheme Code;NAV\nnot-a-row\n") == []
 
 
 def test_parses_sif_identifier_only_in_sif_mode():
