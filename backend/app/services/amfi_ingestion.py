@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,14 +20,23 @@ PARSER_VERSION = "amfi-8col-legacy6-v1"
 
 
 def _validate_nav_dates(rows, *, as_of: datetime) -> None:
-    """Reject NAV observations dated after the retrieval date."""
-    future_rows = [row for row in rows if row.nav_date > as_of.date()]
+    """Reject NAV observations later than the retrieval date in Indian market time.
+
+    AMFI NAV effective dates are Indian calendar dates. Compare against the
+    retrieval timestamp converted to Asia/Kolkata, not its UTC calendar date.
+    Naive timestamps are treated as UTC for backwards compatibility with
+    existing stored timestamps; new callers should pass timezone-aware values.
+    """
+    if as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=timezone.utc)
+    market_date = as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    future_rows = [row for row in rows if row.nav_date > market_date]
     if future_rows:
         codes = ", ".join(row.scheme_code for row in future_rows[:5])
         suffix = "..." if len(future_rows) > 5 else ""
         raise ValueError(
             f"AMFI feed contains future-dated NAV observations relative to "
-            f"{as_of.date().isoformat()}: {codes}{suffix}"
+            f"{market_date.isoformat()}: {codes}{suffix}"
         )
 
 
