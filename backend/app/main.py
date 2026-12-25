@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
-from app.models import FundScheme, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
+from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.archive_factory import build_raw_archive
 from app.providers.supabase_archive import SupabaseStorageArchive, ArchiveError
 
@@ -73,16 +73,48 @@ def api_root() -> dict[str, str]:
 
 
 @app.get("/api/v1/sources", tags=["data"])
-def list_sources() -> list[dict[str, str]]:
-    return [
-        {"code": "AMFI", "name": "Association of Mutual Funds in India", "role": "primary", "status": "planned"},
-        {"code": "SEBI", "name": "Securities and Exchange Board of India", "role": "regulatory", "status": "reference"},
-        {"code": "AMC", "name": "Asset management company disclosures", "role": "primary", "status": "planned"},
-        {"code": "MORNINGSTAR", "name": "Morningstar", "role": "licensed", "status": "licence_required"},
-        {"code": "MONEYCONTROL", "name": "Moneycontrol", "role": "secondary", "status": "permission_required"},
-        {"code": "SIF360", "name": "SIF360", "role": "secondary", "status": "not_connected"},
-        {"code": "ADVISORKHOJ", "name": "AdvisorKhoj", "role": "secondary", "status": "not_connected"},
+def list_sources() -> list[dict]:
+    """List only configured first-party data providers and their observed state."""
+    source_registry = [
+        {
+            "code": "AMFI_MF",
+            "name": "AMFI Mutual Fund NAV",
+            "role": "primary",
+            "dataset": "mutual_fund",
+            "source_url": "https://portal.amfiindia.com/spages/NAVAll.txt",
+        },
+        {
+            "code": "AMFI_SIF",
+            "name": "AMFI SIF NAV",
+            "role": "primary",
+            "dataset": "sif",
+            "source_url": "https://portal.amfiindia.com/spages/SIF_NAVAll.txt",
+        },
     ]
+    with SessionLocal() as db:
+        providers = {
+            provider.code: provider
+            for provider in db.scalars(select(Provider)).all()
+        }
+        sources = []
+        for source in source_registry:
+            provider = providers.get(source["code"])
+            latest_run = db.scalar(
+                select(IngestionRun)
+                .where(IngestionRun.provider_code == source["code"])
+                .order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+                .limit(1)
+            )
+            sources.append({
+                **source,
+                "configured": bool(provider and provider.enabled),
+                "status": latest_run.status if latest_run else "not_ingested",
+                "last_run_at": (
+                    latest_run.finished_at.isoformat()
+                    if latest_run and latest_run.finished_at else None
+                ),
+            })
+        return sources
 
 
 @app.get("/api/v1/schemes", tags=["funds"])
@@ -303,6 +335,80 @@ def get_scheme_transparency(scheme_id: int) -> dict:
             "trust_policy": {
                 "verified_requires_independent_reconciliation": True,
                 "unverified_data_is_not_presented_as_verified": True,
+            },
+        }
+
+@app.get("/api/v1/transparency/overview", tags=["data"])
+def transparency_overview() -> dict:
+    """Aggregate source, ingestion, NAV quality, and audit state for the public transparency view."""
+    with SessionLocal() as db:
+        nav_quality = db.execute(
+            select(NavObservation.quality_state, func.count(NavObservation.id))
+            .group_by(NavObservation.quality_state)
+        ).all()
+        check_statuses = db.execute(
+            select(DataQualityCheck.status, func.count(DataQualityCheck.id))
+            .group_by(DataQualityCheck.status)
+        ).all()
+        run_statuses = db.execute(
+            select(IngestionRun.status, func.count(IngestionRun.id))
+            .group_by(IngestionRun.status)
+        ).all()
+        latest_nav = db.scalar(
+            select(NavObservation)
+            .order_by(
+                NavObservation.effective_date.desc(),
+                NavObservation.id.desc(),
+            )
+            .limit(1)
+        )
+        recent_runs = db.scalars(
+            select(IngestionRun)
+            .order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+            .limit(10)
+        ).all()
+        total_schemes = db.scalar(
+            select(func.count()).select_from(FundScheme)
+            .where(FundScheme.active.is_(True))
+        ) or 0
+        total_nav = sum(count for _, count in nav_quality)
+        return {
+            "coverage": {
+                "active_schemes": total_schemes,
+                "nav_observations": total_nav,
+                "nav_quality_states": {
+                    state: count for state, count in nav_quality
+                },
+            },
+            "latest_data": {
+                "effective_date": latest_nav.effective_date.isoformat() if latest_nav else None,
+                "retrieved_at": latest_nav.retrieved_at.isoformat() if latest_nav and latest_nav.retrieved_at else None,
+                "freshness_assessment": "not_assessed",
+            },
+            "ingestion_runs": {
+                "status_counts": {status: count for status, count in run_statuses},
+                "recent": [
+                    {
+                        "id": run.id,
+                        "provider_code": run.provider_code,
+                        "dataset": run.dataset,
+                        "status": run.status,
+                        "records_seen": run.records_seen,
+                        "records_written": run.records_written,
+                        "started_at": run.started_at.isoformat() if run.started_at else None,
+                        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+                    }
+                    for run in recent_runs
+                ],
+            },
+            "quality_checks": {
+                "status_counts": {status: count for status, count in check_statuses},
+            },
+            "trust_policy": {
+                "verified_requires_independent_reconciliation": True,
+                "secondary_sources_require_licensing_or_permission": True,
+                "raw_archive_objects_are_private": True,
+                "no_sample_financial_data": True,
             },
         }
 
