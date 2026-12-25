@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FundCatalogue } from "./FundCatalogue";
 import { TransparencyDashboard } from "./TransparencyDashboard";
 import { FundCompare } from "./FundCompare";
+import { ResearchLab } from "./ResearchLab";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
@@ -93,7 +94,7 @@ function App() {
               <section className="module-grid">
                 {navigation.filter(item => ["Mutual Funds","SIF Explorer","Screener","Compare","Research Lab","Data Transparency"].includes(item.label)).map(({label,icon:Icon}) => (
                   <button className="module-card" key={label} onClick={() => selectPage(label)}>
-                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : label === "Screener" ? "METADATA FILTERS · ANALYTICS PENDING" : label === "Compare" ? "NAV ALIGNMENT · RETURNS PENDING" : "IN DEVELOPMENT"}</div>
+                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : label === "Screener" ? "METADATA FILTERS · ANALYTICS PENDING" : label === "Compare" ? "NAV ALIGNMENT · RETURNS PENDING" : label === "Research Lab" ? "METHODOLOGY READY · CALCULATIONS PENDING" : "IN DEVELOPMENT"}</div>
                   </button>
                 ))}
               </section>
@@ -102,6 +103,8 @@ function App() {
             </>
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
+          ) : active === "Research Lab" ? (
+            <ResearchLab />
           ) : active === "Compare" ? (
             <FundCompare />
           ) : active === "Screener" ? (
