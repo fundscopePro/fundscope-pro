@@ -390,7 +390,24 @@ def test_replaying_retired_historical_archive_is_idempotent(tmp_path):
         assert replay.records_written == 0
         assert replay.archive_key == first.archive_key
         assert db.query(SchemeMetadataSnapshot).count() == 2
-        assert db.query(SchemeIdentifier).count() == 2
+        growth_identifiers = db.scalars(
+            select(SchemeIdentifier)
+            .where(SchemeIdentifier.identifier_type == "ISIN")
+            .order_by(SchemeIdentifier.valid_from)
+        ).all()
+        reinvestment_identifiers = db.scalars(
+            select(SchemeIdentifier).where(
+                SchemeIdentifier.identifier_type == "ISIN_REINVESTMENT"
+            )
+        ).all()
+        assert len(growth_identifiers) == 2
+        assert growth_identifiers[0].identifier_value == "INF000A01000"
+        assert growth_identifiers[0].valid_to == date(2026, 12, 18)
+        assert growth_identifiers[1].identifier_value == "INF000A01099"
+        assert growth_identifiers[1].valid_to is None
+        assert len(reinvestment_identifiers) == 1
+        assert reinvestment_identifiers[0].identifier_value == "INF000A01018"
+        assert reinvestment_identifiers[0].valid_to is None
         assert db.query(NavObservation).count() == 2
         assert db.query(RawSourceArchive).count() == 2
         assert db.query(IngestionRun).count() == 3
