@@ -53,7 +53,7 @@ Never identify a scheme by display name alone. Maintain canonical scheme IDs and
 ## Data lineage and trust
 Every observation retains provider, source locator, provider record ID if available, effective date, publication timestamp if available, retrieval timestamp, raw payload reference, parser/methodology version and quality state. Corrections are appended, not silently overwritten.
 
-Trust states: `verified_primary`, `cross_checked`, `discrepancy`, `stale`, `unverified`. Syndicated copies do not count as independent confirmation. A primary-source NAV may be labelled primary-source verified only after schema, identity, date and integrity checks; cross-check status requires genuinely independent eligible evidence.
+Trust states: `unverified`, `verified`, `cross_checked`, `discrepancy` and `stale`. `unverified` is the default. `verified` requires validation against the authoritative primary source, including scheme identity, effective date, schema, raw-payload integrity and applicable quality controls. `cross_checked` additionally requires agreement with genuinely independent eligible evidence; syndicated copies do not count. A passing parser or ingestion run alone never promotes an observation to `verified`.
 
 ## Analytics architecture
 - Pure, versioned calculation functions with unit and regression tests.
