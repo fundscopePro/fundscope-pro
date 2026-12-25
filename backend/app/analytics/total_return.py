@@ -16,7 +16,7 @@ from app.analytics import METHODOLOGY_VERSION
 
 
 @dataclass(frozen=True)
-class IndexPoint:
+class TotalReturnPoint:
     effective_date: date
     value: float
 
@@ -45,7 +45,7 @@ def _finite(value: float, label: str) -> float:
     return number
 
 
-def _validated_index(points: Sequence[IndexPoint]) -> list[IndexPoint]:
+def _validated_index(points: Sequence[TotalReturnPoint]) -> list[TotalReturnPoint]:
     if len(points) < 2:
         raise ValueError("At least two total-return index observations are required")
     ordered = sorted(points, key=lambda point: point.effective_date)
@@ -75,7 +75,7 @@ def _validated_returns(points: Sequence[ReturnPoint], label: str) -> list[Return
     return ordered
 
 
-def calculate_cagr(points: Sequence[IndexPoint]) -> float:
+def calculate_cagr(points: Sequence[TotalReturnPoint]) -> float:
     """Calculate calendar-day CAGR from a distribution-adjusted total-return index."""
     ordered = _validated_index(points)
     elapsed_days = (ordered[-1].effective_date - ordered[0].effective_date).days
@@ -87,7 +87,7 @@ def calculate_cagr(points: Sequence[IndexPoint]) -> float:
     return (last_value / first_value) ** (1.0 / years) - 1.0
 
 
-def calculate_simple_returns(points: Sequence[IndexPoint]) -> list[ReturnPoint]:
+def calculate_simple_returns(points: Sequence[TotalReturnPoint]) -> list[ReturnPoint]:
     """Calculate consecutive simple returns from a total-return index."""
     ordered = _validated_index(points)
     returns: list[ReturnPoint] = []
@@ -102,7 +102,7 @@ def calculate_simple_returns(points: Sequence[IndexPoint]) -> list[ReturnPoint]:
 
 
 def calculate_rolling_returns(
-    points: Sequence[IndexPoint],
+    points: Sequence[TotalReturnPoint],
     window_observations: int,
 ) -> list[RollingReturn]:
     """Calculate rolling returns over a fixed count of observation intervals."""
@@ -184,7 +184,7 @@ def calculate_beta(
     return covariance(fund_values, benchmark_values) / benchmark_variance
 
 
-def calculate_max_drawdown(points: Sequence[IndexPoint]) -> float:
+def calculate_max_drawdown(points: Sequence[TotalReturnPoint]) -> float:
     """Return the most negative peak-to-trough drawdown from a total-return index."""
     ordered = _validated_index(points)
     running_peak = 0.0
