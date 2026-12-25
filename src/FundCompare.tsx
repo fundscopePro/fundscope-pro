@@ -61,7 +61,7 @@ export function FundCompare() {
         if (reason instanceof Error && reason.name === "AbortError") return;
         setError(reason instanceof Error ? reason.message : "Unable to load schemes.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [query]);
 
@@ -73,6 +73,7 @@ export function FundCompare() {
     }
     const controller = new AbortController();
     setSeriesLoading(true);
+    setSeries([]);
     setSeriesError("");
     Promise.all(selected.map(async (scheme) => {
       const history = await getJson<{ items: NavPoint[] }>(
@@ -86,7 +87,7 @@ export function FundCompare() {
         if (reason instanceof Error && reason.name === "AbortError") return;
         setSeriesError(reason instanceof Error ? reason.message : "Unable to load NAV observations.");
       })
-      .finally(() => setSeriesLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setSeriesLoading(false); });
     return () => controller.abort();
   }, [selected]);
 
