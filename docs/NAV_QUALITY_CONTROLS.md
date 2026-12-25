@@ -7,6 +7,8 @@ Checks include:
 - Raw source value agrees with the normalized NAV.
 - Latest available NAV date is within a configurable freshness window (default: five calendar days).
 
+Before registering archive metadata or allowing parsing, the archival service independently recomputes SHA-256 and byte length from the exact in-memory source bytes and compares both with the adapter response. An empty storage key or any mismatch fails the run; adapter-reported integrity metadata is never trusted on its own.
+
 An ingestion attempt is committed before the archive operation begins so that durable-storage outages are recorded as failed runs. Scheme and NAV writes remain blocked until the exact source payload is archived and its metadata reference is committed. Archive failures therefore leave an auditable failed run with no archive reference and no financial writes.
 
 Every successfully archived ingestion run stores a direct nullable foreign-key reference to the exact raw-source archive metadata row. This makes successful and failed runs traceable to the archived payload; the archive metadata remains retained independently of NAV transaction rollback.
