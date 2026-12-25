@@ -220,3 +220,24 @@ def test_mid_transaction_failure_rolls_back_all_schemes_and_navs_but_keeps_archi
         assert db.query(RawSourceArchive).count() == 1
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
+
+
+
+def test_completed_with_warnings_is_a_successful_cli_exit_status():
+    from app.scripts.ingest_amfi import is_successful_ingestion_status
+
+    assert is_successful_ingestion_status("completed_with_warnings") is True
+
+
+@pytest.mark.parametrize("status", ["completed", "completed_with_warnings"])
+def test_completed_ingestion_statuses_are_successful(status):
+    from app.scripts.ingest_amfi import is_successful_ingestion_status
+
+    assert is_successful_ingestion_status(status) is True
+
+
+@pytest.mark.parametrize("status", ["failed", "running", "unknown"])
+def test_non_completed_ingestion_statuses_are_not_successful(status):
+    from app.scripts.ingest_amfi import is_successful_ingestion_status
+
+    assert is_successful_ingestion_status(status) is False
