@@ -20,7 +20,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         "raw_source_archives",
         "data_quality_checks",
     )
-    privileges = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+    privileges = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN")
 
     with engine.begin() as connection:
         for table in tables:
@@ -101,6 +101,17 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                     {"role": role, "table_name": f"public.{table}"},
                 ).scalar_one()
                 assert allowed is False, f"{role} can read future table {table}"
+
+            sequence = connection.execute(
+                text("SELECT pg_get_serial_sequence(:table_name, 'id')"),
+                {"table_name": f"public.{table}"},
+            ).scalar_one()
+            for role in ("anon", "authenticated"):
+                allowed = connection.execute(
+                    text("SELECT has_sequence_privilege(:role, :sequence_name, 'USAGE,SELECT,UPDATE')"),
+                    {"role": role, "sequence_name": sequence},
+                ).scalar_one()
+                assert allowed is False, f"{role} can use future sequence {sequence}"
 
         connection.execute(
             text(
