@@ -9,16 +9,17 @@
 - Data: authentic, licensed, source-attributed and quality-checked only.
 - **MF ingestion is on hold until the product blueprint and safety gates are agreed.**
 
-## Current verified baseline
-- React + TypeScript + Vite frontend foundation exists; complete product experience is not yet delivered.
-- FastAPI service is deployed on Render.
-- Supabase PostgreSQL schema migrations have been applied.
-- Private Supabase Storage bucket and archive adapter are configured.
-- Official AMFI MF and SIF feed parsing/client foundation exists.
-- Manual-only production ingestion workflow and non-writing database/storage preflight exist.
-- Production connectivity preflight has passed.
-- No live MF/SIF NAV ingestion has been performed or approved.
-- Licensed third-party provider entitlements, complete analytics, portfolio/advisor experiences and launch readiness are not yet complete.
+## Current verified baseline (2026-12-25)
+- React + TypeScript + Vite frontend and FastAPI backend foundations are in the repository's main branch.
+- Read-only APIs are implemented for paginated scheme search, scheme profiles, effective-dated identifiers/metadata, NAV history, source registry and data-transparency overview.
+- Public UI is connected in code for Mutual Funds, SIF Explorer, metadata Screener, exact-date NAV Compare and Data Transparency. These screens have loading, empty and error states and do not fabricate financial values.
+- The Render API service and Vercel frontend projects exist, but the latest main-branch deployment of the new APIs/UI has not been independently verified. Render's repository configuration currently has automatic deployment disabled.
+- Supabase PostgreSQL production schema was last verified at Alembic revision `0003_data_quality_checks`. Migrations `0004`–`0006` are merged in code but production application of those migrations is not verified.
+- Private Supabase Storage bucket and archive adapter are configured; the non-writing production connectivity preflight previously passed.
+- Official AMFI MF and SIF feed parsing/client foundation and manual-only production ingestion workflow exist.
+- Automated safeguards cover archive-before-write, checksum/size verification, rollback, duplicate rejection, backdated metadata/ISIN handling, idempotent archive replay and persisted per-run quality checks.
+- No live MF/SIF NAV ingestion has been performed or approved. Production ingestion remains paused pending separate explicit authorization.
+- Licensed third-party provider entitlements, verified total-return analytics, portfolio/advisor workspaces, security/regulatory review and launch readiness remain incomplete.
 
 ## Delivery phases and acceptance gates
 
@@ -35,9 +36,9 @@ Acceptance:
 - Product scope, public/private boundaries and page specifications reviewed and approved.
 - No production ingestion during this phase.
 
-### Phase 1 — Data foundation and controlled MF validation (current)
+### Phase 1 — Data foundation and controlled MF validation (foundation implemented; production validation gated)
 
-Status: automated safety coverage for parser compatibility, MF/SIF separation, idempotency, duplicate rejection, India-local future-date validation, archive integrity, archive-outage auditability and mid-transaction rollback is implemented and passing CI. These tests use controlled fixtures and do not establish live production feed correctness.
+Status: automated safety coverage for parser compatibility, MF/SIF separation, idempotency, duplicate rejection, India-local future-date validation, archive integrity, archive-outage auditability, backdated-feed handling, historical replay and mid-transaction rollback is implemented and passing CI. Per-run quality checks are now linked to ingestion attempts. These tests use controlled fixtures and do not establish live production feed correctness. Production database migrations after revision 0003 are not yet verified as applied.
 
 Remaining gate: inspect the manual production ingestion workflow and confirm operational safeguards, then obtain a separate explicit user authorization before any first MF production ingestion. No production feed fetch or financial database write has been performed.
 
@@ -54,7 +55,10 @@ Acceptance:
 - No SIF ingestion until MF pipeline passes its acceptance suite.
 - All new observations retain honest trust status.
 
-### Phase 2 — Public research data APIs and MF universe
+### Phase 2 — Public research data APIs and MF universe (read-only foundation implemented; deployment/data pending)
+
+Status: main contains paginated scheme search, scheme profiles, identifier/metadata history, NAV history with provenance, source registry and a transparency overview. Production deployment and schema migration status remain unverified; no live scheme records are available until approved ingestion.
+
 Deliverables:
 - Searchable MF scheme universe and canonical identifiers.
 - NAV history, scheme metadata, official documents and data freshness.
@@ -63,7 +67,10 @@ Acceptance:
 - Every displayed metric has provenance and freshness.
 - Stale, missing, disputed and unverified values are visibly differentiated.
 
-### Phase 3 — Premium public frontend
+### Phase 3 — Premium public frontend (first research workspaces implemented; deployment/data pending)
+
+Status: the main branch contains the Mutual Funds/SIF catalogue and details, metadata screener, exact-date NAV observation comparison and Data Transparency dashboard. These are not a complete product: performance analytics, detailed dashboards, alerts, responsive/accessibility review and production deployment remain outstanding.
+
 Deliverables:
 - Responsive homepage and research overview.
 - MF explorer, SIF explorer shell, fund screener and fund detail pages.
@@ -74,7 +81,7 @@ Acceptance:
 - Every page is connected to real API responses or clearly labelled as unavailable/not yet supported.
 - Usability, accessibility and performance checks pass.
 
-### Phase 4 — Research and analytics engine
+### Phase 4 — Research and analytics engine (not yet implemented)
 Deliverables:
 - Absolute returns, CAGR, rolling returns, volatility, Sharpe, beta and drawdown.
 - Correct benchmark/TRI mapping and dividend/distribution treatment.
@@ -83,7 +90,7 @@ Acceptance:
 - Documented formulas, methodology versions, known test cases and regression tests.
 - Suppress results when observation coverage or licensed inputs are insufficient.
 
-### Phase 5 — SIF intelligence
+### Phase 5 — SIF intelligence (catalogue shell only; data and strategy research pending)
 Deliverables:
 - SIF strategy and scheme universe, official disclosures, NAV/performance history and strategy-specific classifications.
 - SIF comparison and risk presentation that respects structural differences from conventional mutual funds.

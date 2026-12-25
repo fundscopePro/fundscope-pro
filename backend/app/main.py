@@ -333,7 +333,8 @@ def get_scheme_transparency(scheme_id: int) -> dict:
                 },
             },
             "trust_policy": {
-                "verified_requires_independent_reconciliation": True,
+                "verified_requires_primary_source_validation": True,
+                "cross_checked_requires_independent_source": True,
                 "unverified_data_is_not_presented_as_verified": True,
             },
         }
@@ -405,7 +406,8 @@ def transparency_overview() -> dict:
                 "status_counts": {status: count for status, count in check_statuses},
             },
             "trust_policy": {
-                "verified_requires_independent_reconciliation": True,
+                "verified_requires_primary_source_validation": True,
+                "cross_checked_requires_independent_source": True,
                 "secondary_sources_require_licensing_or_permission": True,
                 "raw_archive_objects_are_private": True,
                 "no_sample_financial_data": True,

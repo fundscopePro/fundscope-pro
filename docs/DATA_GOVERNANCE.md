@@ -18,3 +18,12 @@ Schema and required fields; positive finite NAV and valid date; duplicate and id
 
 ## Discrepancy policy
 Retain conflicting observations, label the discrepancy and use documented precedence only for explicitly defined use cases. Never silently choose a value.
+
+## Observation trust-state semantics
+- `unverified`: default state for a newly ingested observation until the required checks are complete.
+- `verified`: authoritative primary-source validation has established scheme identity, effective date, schema conformity and raw-payload integrity, with applicable quality controls passing.
+- `cross_checked`: an eligible, genuinely independent source agrees with the primary-source observation. Syndicated copies and republished copies do not qualify.
+- `discrepancy`: conflicting observations exist; retain the previous value and surface the conflict for reconciliation.
+- `stale`: the observation fails a documented provider/dataset freshness rule.
+- A successful parser or ingestion run does not automatically promote NAV observations to `verified` or `cross_checked`.
+

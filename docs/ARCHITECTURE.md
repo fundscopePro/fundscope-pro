@@ -7,6 +7,14 @@
 - No synthetic/sample financial values presented as real.
 - Private user information, portfolios and advisor-client relationships are authenticated and access-controlled.
 
+## Current implementation status
+- Implemented in main: AMFI MF/SIF parser and archive-first ingestion foundation, immutable raw archive metadata, effective-dated scheme identifiers and metadata snapshots, linked ingestion quality checks, and rollback/idempotency safeguards.
+- Implemented in main: public read-only APIs for scheme search, scheme profiles, NAV history, source register and aggregate data transparency.
+- Implemented in main: MF/SIF catalogue, metadata screener, exact-date raw NAV comparison and Data Transparency UI.
+- Not yet implemented: verified total-return analytics, benchmark/TRI mapping, portfolio/watchlist persistence, user authentication/RLS, advisor-client workspaces, licensed holdings/AUM/TER data, and production launch controls.
+- Merging code does not mean it is deployed. Render automatic deployment is disabled; production schema is not verified beyond revision `0003_data_quality_checks`.
+- Production ingestion remains paused and requires separate explicit authorization.
+
 ## System flow
 Official/licensed providers -> provider adapters -> immutable private raw archive -> parsing and canonicalisation -> quality checks and reconciliation -> PostgreSQL -> versioned analytics -> FastAPI -> React web application.
 
@@ -53,7 +61,7 @@ Never identify a scheme by display name alone. Maintain canonical scheme IDs and
 ## Data lineage and trust
 Every observation retains provider, source locator, provider record ID if available, effective date, publication timestamp if available, retrieval timestamp, raw payload reference, parser/methodology version and quality state. Corrections are appended, not silently overwritten.
 
-Trust states: `verified_primary`, `cross_checked`, `discrepancy`, `stale`, `unverified`. Syndicated copies do not count as independent confirmation. A primary-source NAV may be labelled primary-source verified only after schema, identity, date and integrity checks; cross-check status requires genuinely independent eligible evidence.
+Trust states: `unverified`, `verified`, `cross_checked`, `discrepancy` and `stale`. `unverified` is the default. `verified` requires validation against the authoritative primary source, including scheme identity, effective date, schema, raw-payload integrity and applicable quality controls. `cross_checked` additionally requires agreement with genuinely independent eligible evidence; syndicated copies do not count. A passing parser or ingestion run alone never promotes an observation to `verified`.
 
 ## Analytics architecture
 - Pure, versioned calculation functions with unit and regression tests.
