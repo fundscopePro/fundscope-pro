@@ -7,7 +7,7 @@ quality, or migration tables. Keep RLS enabled as defense in depth.
 
 from alembic import op
 
-revision = "0008_restrict_public_schema_access"
+revision = "0008_public_schema_acl"
 down_revision = "0007_nav_source_archive_link"
 branch_labels = None
 depends_on = None
