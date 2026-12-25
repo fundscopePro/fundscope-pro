@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   ingest:
+    environment: production
     if: ${{ github.ref == 'refs/heads/main' && (inputs.operation == 'preflight' || (inputs.operation == 'ingest' && inputs.confirm == 'INGEST')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
