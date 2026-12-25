@@ -10,7 +10,7 @@
 ## Verified project state (2026-12-25)
 - The production connectivity preflight previously confirmed database and private storage reachability without fetching AMFI data or writing financial records.
 - The production database was last verified at Alembic revision `0003_data_quality_checks`. Migrations `0004` through `0007` are present in the main branch; they have passed isolated CI migration tests, including a backfill test for legacy NAV-to-archive links, but have not been verified as applied to production.
-- Render service `fundscope-pro-api` is configured on branch `main`, root directory `backend`, Docker runtime, Free plan, Oregon region, and `autoDeploy: false`.
+- Render service `fundscope-pro-api` (current connector-verified service ID `srv-dclt9ts0916s73ah3080`) is configured on branch `main`, root directory `backend`, Docker runtime, Free plan, Oregon region, and `autoDeploy: false`. The previously recorded service ID `srv-d6tgr4a4d50c73c5i9t0` no longer resolves in the connected Render account; use the currently listed ID.
 - The latest verified live Render deployment is commit `445ab1642737175bf3a39c569f9cf638379a7530` (the older production-readiness/storage preflight change), not the current main head. Current backend changes have not been deployed.
 - The production database is in `ap-south-1`; the API currently runs in Oregon. This cross-region placement may add latency and should be reviewed before launch, but must not be changed without a planned deployment/migration window.
 - Do not trigger a new API deployment until the required production schema migrations are applied and verified; current code expects schema additions beyond production's last verified revision.
@@ -36,3 +36,8 @@
 - Read-only inspection confirmed all eight current public application tables have RLS enabled and no policies; all eight were empty at inspection time. The Supabase Security Advisor reports eight informational `rls_enabled_no_policy` findings.
 - `anon` and `authenticated` currently have broad table grants (including TRUNCATE), and default privileges for `postgres` and `supabase_admin` grant broad table/sequence/function privileges to those roles. RLS blocks row-level access when no policies exist, but does not govern TRUNCATE. This is a least-privilege hardening gap, not evidence of a confirmed public data disclosure.
 - The frontend currently calls FastAPI, not the Supabase Data API. Before adding portfolios, watchlists, or advisor-client data, review and narrow these grants/default privileges, retain RLS, add ownership policies and two-user policy tests. No production security settings were changed. See `docs/SUPABASE_SECURITY_AUDIT.md`.
+
+## Proposed PostgreSQL privilege hardening (migration 0008)
+- Code branch adds PostgreSQL-only migration `0008_restrict_public_schema_access`: enable RLS on all current application tables; revoke table, sequence and function privileges from `anon` and `authenticated`; and remove broad default privileges for `postgres` and optional `supabase_admin` object creation.
+- SQLite migrations deliberately skip PostgreSQL privilege statements. A dedicated PostgreSQL 17 CI job is being added to verify the migration against Supabase-like roles, including future table/sequence creation.
+- This migration is not applied to production. Production schema changes remain gated on explicit approval. Public catalogue reads continue through FastAPI, not direct Supabase Data API access.
