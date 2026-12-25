@@ -92,13 +92,6 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 "(id BIGSERIAL PRIMARY KEY)"
             )
         )
-        connection.execute(text("SET ROLE supabase_admin"))
-        connection.execute(
-            text(
-                "CREATE TABLE public.security_default_supabase_admin_test "
-                "(id BIGSERIAL PRIMARY KEY)"
-            )
-        )
         connection.execute(
             text(
                 "CREATE FUNCTION public.security_default_postgres_function_test() "
@@ -106,6 +99,12 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
             )
         )
         connection.execute(text("SET ROLE supabase_admin"))
+        connection.execute(
+            text(
+                "CREATE TABLE public.security_default_supabase_admin_test "
+                "(id BIGSERIAL PRIMARY KEY)"
+            )
+        )
         connection.execute(
             text(
                 "CREATE FUNCTION public.security_default_supabase_admin_function_test() "
