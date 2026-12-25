@@ -349,7 +349,7 @@ def test_malformed_scheme_code_rejects_whole_feed_before_financial_writes(tmp_pa
         "10000X;INF000A01000;INF000A01018;Malformed Scheme Code Fund;"
         "Direct Plan;Growth;12.3456;18-Dec-2026"
     )
-    malformed_feed = (MF_FEED.rstrip() + "\\n" + malformed_row + "\\n").encode()
+    malformed_feed = (MF_FEED.rstrip() + "\n" + malformed_row + "\n").encode()
 
     with make_session() as db:
         with pytest.raises(ValueError, match="Malformed AMFI scheme code"):
