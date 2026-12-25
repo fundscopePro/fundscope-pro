@@ -142,7 +142,7 @@ export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: 
         if (reason instanceof Error && reason.name === "AbortError") return;
         setDetailError(reason instanceof Error ? reason.message : "Unable to load scheme research.");
       })
-      .finally(() => setDetailLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
     return () => controller.abort();
   }, [selectedId]);
 
