@@ -114,7 +114,7 @@ export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: 
         if (reason instanceof Error && reason.name === "AbortError") return;
         setError(reason instanceof Error ? reason.message : "Unable to load fund catalogue.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [fundType, query, category, plan, option, page]);
 
