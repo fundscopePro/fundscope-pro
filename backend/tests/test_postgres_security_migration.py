@@ -105,12 +105,6 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 "(id BIGSERIAL PRIMARY KEY)"
             )
         )
-        connection.execute(
-            text(
-                "CREATE FUNCTION public.security_default_supabase_admin_function_test() "
-                "RETURNS integer LANGUAGE sql AS 'SELECT 1'"
-            )
-        )
         connection.execute(text("RESET ROLE"))
 
         for function in ("security_default_postgres_function_test()",):
