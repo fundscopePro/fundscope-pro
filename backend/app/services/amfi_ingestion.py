@@ -18,6 +18,18 @@ from app.services.raw_source_archival import archive_source_payload
 PARSER_VERSION = "amfi-8col-legacy6-v1"
 
 
+def _validate_nav_dates(rows, *, as_of: datetime) -> None:
+    """Reject NAV observations dated after the retrieval date."""
+    future_rows = [row for row in rows if row.nav_date > as_of.date()]
+    if future_rows:
+        codes = ", ".join(row.scheme_code for row in future_rows[:5])
+        suffix = "..." if len(future_rows) > 5 else ""
+        raise ValueError(
+            f"AMFI feed contains future-dated NAV observations relative to "
+            f"{as_of.date().isoformat()}: {codes}{suffix}"
+        )
+
+
 def _validate_feed_integrity(rows) -> None:
     """Reject ambiguous duplicate scheme records before any NAV writes.
 
@@ -107,6 +119,7 @@ def ingest_amfi_payload(
         if not rows:
             raise ValueError("AMFI payload contained no valid NAV rows; no NAV records were written")
         _validate_feed_integrity(rows)
+        _validate_nav_dates(rows, as_of=retrieved_at or utc_now())
 
         run.records_seen = len(rows)
         schemes_created = records_written = conflicts = 0
