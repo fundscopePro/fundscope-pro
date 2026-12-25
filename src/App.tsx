@@ -92,12 +92,12 @@ function App() {
               <section className="module-grid">
                 {navigation.filter(item => ["Mutual Funds","SIF Explorer","Screener","Compare","Research Lab","Data Transparency"].includes(item.label)).map(({label,icon:Icon}) => (
                   <button className="module-card" key={label} onClick={() => selectPage(label)}>
-                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> NOT YET CONNECTED</div>
+                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : "IN DEVELOPMENT"}</div>
                   </button>
                 ))}
               </section>
 
-              <section className="integrity-panel"><div className="integrity-icon"><ShieldCheck size={20}/></div><div><span className="eyebrow">DATA INTEGRITY</span><h3>No sample financial figures. No invented performance.</h3><p>Financial data will be shown only after source integration, validation and the required approval gates. Unsupported metrics remain unavailable.</p></div><button className="text-action" onClick={() => selectPage("Data Transparency")}>How we verify data <ArrowUpRight size={14}/></button></section>
+              <section className="integrity-panel"><div className="integrity-icon"><ShieldCheck size={20}/></div><div><span className="eyebrow">DATA INTEGRITY</span><h3>No sample financial figures. No invented performance.</h3><p>The research APIs are connected. Financial records will appear only after official ingestion, validation and the required approval gates. Unsupported metrics remain unavailable.</p></div><button className="text-action" onClick={() => selectPage("Data Transparency")}>How we verify data <ArrowUpRight size={14}/></button></section>
             </>
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
