@@ -166,7 +166,11 @@ def ingest_amfi_payload(
             latest_metadata = db.scalar(
                 select(SchemeMetadataSnapshot)
                 .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
-                .order_by(SchemeMetadataSnapshot.captured_at.desc(), SchemeMetadataSnapshot.id.desc())
+                .order_by(
+                    SchemeMetadataSnapshot.effective_date.desc(),
+                    SchemeMetadataSnapshot.captured_at.desc(),
+                    SchemeMetadataSnapshot.id.desc(),
+                )
                 .limit(1)
             )
             if latest_metadata is None or any(
@@ -181,11 +185,16 @@ def ingest_amfi_payload(
                     **metadata_values,
                 ))
 
-            # Keep a current searchable projection; retain every distinct
-            # descriptive version in the immutable source-linked history.
-            for field, value in metadata_values.items():
-                setattr(scheme, field, value)
-            scheme.active = True
+            # A later-retrieved historical feed must not roll the searchable
+            # current projection backwards. Metadata history remains effective-
+            # dated, so compare market dates rather than retrieval timestamps.
+            is_current_metadata = (
+                latest_metadata is None or row.nav_date >= latest_metadata.effective_date
+            )
+            if is_current_metadata:
+                for field, value in metadata_values.items():
+                    setattr(scheme, field, value)
+                scheme.active = True
 
             identifiers = (
                 ("ISIN", row.isin_growth_or_payout),
@@ -194,33 +203,48 @@ def ingest_amfi_payload(
             for identifier_type, identifier_value in identifiers:
                 if not identifier_value:
                     continue
-                active_same = db.scalar(
-                    select(SchemeIdentifier).where(
-                        SchemeIdentifier.scheme_id == scheme.id,
-                        SchemeIdentifier.identifier_type == identifier_type,
-                        SchemeIdentifier.identifier_value == identifier_value,
-                        SchemeIdentifier.valid_to.is_(None),
-                    )
-                )
-                if active_same is not None:
-                    continue
-
-                active_others = db.scalars(
+                active_identifiers = db.scalars(
                     select(SchemeIdentifier).where(
                         SchemeIdentifier.scheme_id == scheme.id,
                         SchemeIdentifier.identifier_type == identifier_type,
                         SchemeIdentifier.valid_to.is_(None),
-                        SchemeIdentifier.identifier_value != identifier_value,
                     )
                 ).all()
-                for previous_identifier in active_others:
-                    previous_identifier.valid_to = row.nav_date - timedelta(days=1)
+                active_same = next(
+                    (item for item in active_identifiers
+                     if item.identifier_value == identifier_value),
+                    None,
+                )
+                if (
+                    active_same is not None
+                    and (active_same.valid_from is None or active_same.valid_from <= row.nav_date)
+                ):
+                    continue
 
+                # Backfilled rows can arrive after a newer identifier period is
+                # already active. Preserve that future period and bound the
+                # historical period to the day before it begins.
+                future_starts = [
+                    item.valid_from for item in active_identifiers
+                    if item.valid_from is not None and item.valid_from > row.nav_date
+                ]
+                for previous_identifier in active_identifiers:
+                    if (
+                        previous_identifier.valid_from is None
+                        or previous_identifier.valid_from <= row.nav_date
+                    ):
+                        previous_identifier.valid_to = row.nav_date - timedelta(days=1)
+
+                next_period_start = min(future_starts) if future_starts else None
                 db.add(SchemeIdentifier(
                     scheme_id=scheme.id,
                     identifier_type=identifier_type,
                     identifier_value=identifier_value,
                     valid_from=row.nav_date,
+                    valid_to=(
+                        next_period_start - timedelta(days=1)
+                        if next_period_start is not None else None
+                    ),
                 ))
 
             observation = db.scalar(

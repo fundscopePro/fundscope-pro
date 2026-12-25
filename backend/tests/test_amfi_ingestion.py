@@ -301,3 +301,46 @@ def test_unchanged_scheme_metadata_does_not_create_daily_history_noise(tmp_path)
         ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=next_day_feed.encode())
         assert db.query(SchemeMetadataSnapshot).count() == 1
 
+def test_backdated_feed_does_not_regress_current_metadata_or_close_future_isin(tmp_path):
+    newer_feed = MF_FEED.replace(
+        "Example Equity Fund - Direct Plan - Growth",
+        "Example Equity Fund - Direct Plan - Bonus",
+    ).replace("INF000A01000", "INF000A01099").replace(
+        "18-Dec-2026", "19-Dec-2026"
+    ).replace(";Growth;12.3456;", ";Bonus;12.4000;")
+
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=newer_feed.encode())
+
+        # A historical archive is retrieved later, but its effective date is older.
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+
+        scheme = db.scalar(select(FundScheme))
+        assert scheme.name == "Example Equity Fund - Direct Plan - Bonus"
+        assert scheme.option == "Bonus"
+
+        history = db.scalars(
+            select(SchemeMetadataSnapshot)
+            .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
+            .order_by(SchemeMetadataSnapshot.effective_date)
+        ).all()
+        assert [item.effective_date for item in history] == [
+            date(2026, 12, 18), date(2026, 12, 19)
+        ]
+        assert history[0].name == "Example Equity Fund - Direct Plan - Growth"
+        assert history[1].name == "Example Equity Fund - Direct Plan - Bonus"
+
+        identifiers = db.scalars(
+            select(SchemeIdentifier)
+            .where(SchemeIdentifier.identifier_type == "ISIN")
+            .order_by(SchemeIdentifier.valid_from)
+        ).all()
+        assert len(identifiers) == 2
+        assert identifiers[0].identifier_value == "INF000A01000"
+        assert identifiers[0].valid_from == date(2026, 12, 18)
+        assert identifiers[0].valid_to == date(2026, 12, 18)
+        assert identifiers[1].identifier_value == "INF000A01099"
+        assert identifiers[1].valid_from == date(2026, 12, 19)
+        assert identifiers[1].valid_to is None
+
