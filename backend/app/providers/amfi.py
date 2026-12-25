@@ -68,6 +68,24 @@ def parse_amfi_nav(content: str, *, fund_type: str = "mutual_fund") -> list[Amfi
             if fund_type == "sif" else parts[0].isdigit()
         )
         if not valid_code:
+            # AMFI publishes a multi-column header before the scheme rows.
+            # Other six/eight-column records are row-shaped data: rejecting an
+            # invalid scheme code avoids silently dropping one scheme while
+            # accepting the rest of a partially corrupted feed.
+            if parts[0].strip().lower() == "scheme code":
+                continue
+            # The parser is also used to assert that MF and SIF identifiers
+            # stay isolated; a well-formed row for the other feed is ignored.
+            if fund_type == "mutual_fund" and re.fullmatch(
+                r"SIF-\d+", parts[0], flags=re.IGNORECASE
+            ):
+                continue
+            if fund_type == "sif" and parts[0].isdigit():
+                continue
+            if len(parts) in (6, 8):
+                raise ValueError(
+                    f"Malformed AMFI scheme code at line {line_number}: {parts[0]!r}"
+                )
             continue
 
         if len(parts) == 8:

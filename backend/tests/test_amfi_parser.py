@@ -70,3 +70,18 @@ SIF-120;INF754K30094;-;Altiva Equity Ex-Top 100 Long-Short Fund;Direct Plan;Grow
     assert rows[0].fund_type == "sif"
     assert rows[0].fund_house == "Altiva SIF"
     assert rows[0].nav == Decimal("10.9975")
+
+@pytest.mark.parametrize("fund_type, malformed_code", [
+    ("mutual_fund", "10000X"),
+    ("sif", "SIF-12O"),
+])
+def test_rejects_row_shaped_records_with_malformed_scheme_codes(fund_type, malformed_code):
+    valid_code = "SIF-120" if fund_type == "sif" else "120586"
+    content = (
+        "Scheme Code;ISIN 1;ISIN 2;Scheme Name;Plan;Option;NAV;Date\n"
+        f"{valid_code};INF109K01480;-;Valid Fund;Direct Plan;Growth;123.4567;21-May-2026\n"
+        f"{malformed_code};INF109K01480;-;Malformed Code Fund;Direct Plan;Growth;123.4567;21-May-2026\n"
+    )
+    with pytest.raises(ValueError, match="Malformed AMFI scheme code"):
+        parse_amfi_nav(content, fund_type=fund_type)
+
