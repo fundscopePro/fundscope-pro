@@ -273,3 +273,21 @@
 .archive-digest{display:inline-flex;flex-direction:column;gap:3px;color:#a8cbbb;font:8px var(--mono);white-space:nowrap}
 .archive-digest small{color:#8194a7;font:7px var(--mono)}
 
+/* Source-backed NAV level chart (not a return chart) */
+.nav-history-chart{padding:16px;border:1px solid var(--line);border-radius:7px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
+.nav-chart-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nav-chart-heading h4{margin:5px 0 0;color:#e0eaf0;font:700 14px var(--display)}
+.nav-chart-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.nav-chart-metrics>div{display:flex;flex-direction:column;gap:4px}
+.nav-chart-metrics small{color:#7f93a5;font:8px var(--mono);letter-spacing:.6px}
+.nav-chart-metrics strong{color:#dce9e5;font:600 12px var(--mono)}
+.nav-chart-metrics span{color:#8194a7;font-size:8px}
+.nav-history-svg{display:block;width:100%;height:150px;overflow:visible}
+.nav-chart-gridline{stroke:#263747;stroke-width:1;stroke-dasharray:3 5}
+.nav-chart-line{stroke:#70d2b2;stroke-width:2.4;vector-effect:non-scaling-stroke}
+.nav-chart-last-point{fill:#9ae8ce;stroke:#173d34;stroke-width:2;vector-effect:non-scaling-stroke}
+.nav-chart-dates{display:flex;justify-content:space-between;color:#8194a7;font:8px var(--mono)}
+.nav-history-chart>p{margin:0;color:#8296a8;font-size:9px;line-height:1.7}
+.nav-chart-empty{padding:20px;border:1px dashed #34495a;border-radius:6px;background:#101b26;color:#8da1b3;font-size:9px}
+@media(max-width:600px){.nav-chart-metrics{grid-template-columns:1fr 1fr}.nav-chart-metrics>div:nth-child(2){grid-column:1/-1;grid-row:2}.nav-chart-heading{align-items:flex-start;flex-direction:column}}
+
