@@ -21,7 +21,6 @@ on:
         options:
           - mutual_fund
           - sif
-          - both
 
 permissions:
   contents: read
@@ -32,7 +31,7 @@ concurrency:
 
 jobs:
   ingest:
-    if: ${{ inputs.operation == 'preflight' || (inputs.operation == 'ingest' && inputs.confirm == 'INGEST') }}
+    if: ${{ github.ref == 'refs/heads/main' && (inputs.operation == 'preflight' || (inputs.operation == 'ingest' && inputs.confirm == 'INGEST')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
