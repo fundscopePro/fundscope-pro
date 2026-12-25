@@ -88,6 +88,9 @@ class IngestionRun(Base):
     records_written: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str | None] = mapped_column(Text)
     source_url: Mapped[str | None] = mapped_column(String(500))
+    raw_source_archive_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_source_archives.id", ondelete="SET NULL"), index=True
+    )
 
 
 class RawSourceArchive(Base):
