@@ -344,3 +344,22 @@ def test_backdated_feed_does_not_regress_current_metadata_or_close_future_isin(t
         assert identifiers[1].valid_from == date(2026, 12, 19)
         assert identifiers[1].valid_to is None
 
+def test_malformed_scheme_code_rejects_whole_feed_before_financial_writes(tmp_path):
+    malformed_row = (
+        "10000X;INF000A01000;INF000A01018;Malformed Scheme Code Fund;"
+        "Direct Plan;Growth;12.3456;18-Dec-2026"
+    )
+    malformed_feed = (MF_FEED.rstrip() + "\\n" + malformed_row + "\\n").encode()
+
+    with make_session() as db:
+        with pytest.raises(ValueError, match="Malformed AMFI scheme code"):
+            ingest_amfi_payload(
+                db, LocalRawArchive(tmp_path), fund_type="mutual_fund",
+                payload=malformed_feed,
+            )
+
+        failed_run = db.scalar(select(IngestionRun))
+        assert failed_run.status == "failed"
+        assert db.query(FundScheme).count() == 0
+        assert db.query(NavObservation).count() == 0
+
