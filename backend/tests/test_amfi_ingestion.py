@@ -73,6 +73,16 @@ def test_changed_nav_is_flagged_not_silently_overwritten(tmp_path):
         assert result.status == "completed_with_warnings"
         assert Decimal(observation.nav) == Decimal("12.345600")
         assert observation.quality_state == "discrepancy"
+        conflict_checks = db.scalars(
+            select(DataQualityCheck).where(
+                DataQualityCheck.check_type == "nav_value_conflict"
+            )
+        ).all()
+        assert len(conflict_checks) == 1
+        assert conflict_checks[0].status == "warning"
+        assert conflict_checks[0].severity == "warning"
+        assert conflict_checks[0].entity_id == observation.id
+        assert conflict_checks[0].ingestion_run_id == result.run_id
 
 
 def test_invalid_payload_is_archived_but_creates_failed_run_without_navs(tmp_path):
@@ -360,6 +370,14 @@ def test_malformed_scheme_code_rejects_whole_feed_before_financial_writes(tmp_pa
 
         failed_run = db.scalar(select(IngestionRun))
         assert failed_run.status == "failed"
+        failure_check = db.scalar(
+            select(DataQualityCheck).where(
+                DataQualityCheck.ingestion_run_id == failed_run.id,
+                DataQualityCheck.status == "failed",
+            )
+        )
+        assert failure_check is not None
+        assert failure_check.check_type == "feed_parse"
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
 
