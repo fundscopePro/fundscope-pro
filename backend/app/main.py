@@ -265,7 +265,7 @@ def get_scheme_nav_history(
             select(NavObservation, RawSourceArchive)
             .outerjoin(
                 RawSourceArchive,
-                RawSourceArchive.storage_key == NavObservation.raw_payload_ref,
+                RawSourceArchive.id == NavObservation.raw_source_archive_id,
             )
             .where(NavObservation.scheme_id == scheme.id)
             .order_by(
