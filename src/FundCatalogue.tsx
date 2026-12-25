@@ -1,0 +1,240 @@
+import { useEffect, useState } from "react";
+import {
+  ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Clock3,
+  Database, RefreshCw, Search, ShieldCheck
+} from "lucide-react";
+
+type FundType = "mutual_fund" | "sif";
+type Scheme = {
+  id: number;
+  name: string;
+  fund_type: FundType;
+  provider_scheme_code: string;
+  category: string | null;
+  plan: string | null;
+  option: string | null;
+};
+type SchemePage = { items: Scheme[]; total: number; limit: number; offset: number };
+type NavPoint = {
+  effective_date: string;
+  nav: string;
+  currency: string;
+  quality_state: string;
+  quality_reason: string | null;
+  source_url: string;
+  retrieved_at: string | null;
+  published_at: string | null;
+  parser_version: string;
+};
+type SchemeDetail = {
+  id: number;
+  name: string;
+  fund_type: FundType;
+  provider_scheme_code: string;
+  category: string | null;
+  plan: string | null;
+  option: string | null;
+  source: { provider_code: string | null; provider_name: string | null; authority: string | null };
+  identifiers: { type: string; value: string; valid_from: string | null; valid_to: string | null }[];
+  metadata_history: { effective_date: string; name: string; plan: string | null; option: string | null; category: string | null }[];
+};
+type Transparency = {
+  nav: {
+    latest_effective_date: string | null;
+    latest_retrieved_at: string | null;
+    quality_state: string;
+    quality_reason: string | null;
+    freshness_assessment: string;
+  };
+  coverage: {
+    nav_observations: number;
+    metadata_snapshots: number;
+    identifier_periods: number;
+  };
+};
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\/$/, "");
+const PAGE_SIZE = 50;
+
+async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail || `API request failed (${response.status})`);
+  }
+  return response.json() as Promise<T>;
+}
+
+function formatTimestamp(value: string | null) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function TrustState({ state }: { state: string }) {
+  const label = state.replaceAll("_", " ");
+  return <span className={`trust-state trust-${state}`}>{label}</span>;
+}
+
+export function FundCatalogue({ fundType }: { fundType: FundType }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [catalogue, setCatalogue] = useState<SchemePage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<SchemeDetail | null>(null);
+  const [nav, setNav] = useState<NavPoint[]>([]);
+  const [transparency, setTransparency] = useState<Transparency | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    const params = new URLSearchParams({
+      fund_type: fundType,
+      limit: String(PAGE_SIZE),
+      offset: String(page * PAGE_SIZE),
+    });
+    if (query.trim()) params.set("q", query.trim());
+    apiGet<SchemePage>(`/api/v1/schemes/search?${params.toString()}`, controller.signal)
+      .then(setCatalogue)
+      .catch((reason: unknown) => {
+        if (reason instanceof Error && reason.name === "AbortError") return;
+        setError(reason instanceof Error ? reason.message : "Unable to load fund catalogue.");
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, [fundType, query, page]);
+
+  useEffect(() => {
+    if (selectedId === null) {
+      setDetail(null);
+      setNav([]);
+      setTransparency(null);
+      return;
+    }
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailError("");
+    Promise.all([
+      apiGet<SchemeDetail>(`/api/v1/schemes/${selectedId}`, controller.signal),
+      apiGet<{ items: NavPoint[] }>(`/api/v1/schemes/${selectedId}/nav?limit=100`, controller.signal),
+      apiGet<Transparency>(`/api/v1/schemes/${selectedId}/transparency`, controller.signal),
+    ])
+      .then(([scheme, history, trust]) => {
+        setDetail(scheme);
+        setNav(history.items);
+        setTransparency(trust);
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof Error && reason.name === "AbortError") return;
+        setDetailError(reason instanceof Error ? reason.message : "Unable to load scheme research.");
+      })
+      .finally(() => setDetailLoading(false));
+    return () => controller.abort();
+  }, [selectedId]);
+
+  const total = catalogue?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  if (selectedId !== null) {
+    return (
+      <section className="fund-research">
+        <button className="catalogue-back" onClick={() => setSelectedId(null)}><ArrowLeft size={15}/> Back to catalogue</button>
+        {detailLoading && <div className="catalogue-message"><RefreshCw className="spin" size={17}/> Loading source-backed scheme details…</div>}
+        {detailError && <div className="catalogue-message error-message">{detailError}</div>}
+        {detail && (
+          <>
+            <div className="fund-detail-heading">
+              <div>
+                <div className="eyebrow">SCHEME PROFILE · {detail.provider_scheme_code}</div>
+                <h2>{detail.name}</h2>
+                <p>{detail.category || "Category not supplied"} · {detail.plan || "Plan not supplied"} · {detail.option || "Option not supplied"}</p>
+              </div>
+              <div className="fund-detail-type">{detail.fund_type === "sif" ? "SIF" : "MUTUAL FUND"}</div>
+            </div>
+            <div className="fund-metric-grid">
+              <div className="fund-metric"><span>DATA TRUST STATE</span><strong><TrustState state={transparency?.nav.quality_state || "unknown"}/></strong></div>
+              <div className="fund-metric"><span>LATEST NAV DATE</span><strong>{transparency?.nav.latest_effective_date || "Not available"}</strong></div>
+              <div className="fund-metric"><span>NAV OBSERVATIONS</span><strong>{transparency?.coverage.nav_observations ?? "—"}</strong></div>
+              <div className="fund-metric"><span>DATA SOURCE</span><strong>{detail.source.provider_name || "Not available"}</strong></div>
+            </div>
+            <div className="fund-detail-grid">
+              <section className="data-panel">
+                <div className="data-panel-heading"><div><span className="eyebrow">IDENTITY & PROVENANCE</span><h3>Scheme identifiers</h3></div><ShieldCheck size={18}/></div>
+                {detail.identifiers.length ? detail.identifiers.map((item, index) => (
+                  <div className="identifier-row" key={`${item.type}-${item.value}-${index}`}>
+                    <div><strong>{item.value}</strong><small>{item.type}</small></div>
+                    <span>{item.valid_from || "Start date unknown"} → {item.valid_to || "Current"}</span>
+                  </div>
+                )) : <p className="muted-copy">No identifiers are recorded.</p>}
+                <div className="source-note"><Database size={14}/><span>{detail.source.provider_code || "Source not linked"} · {detail.source.authority || "Authority not classified"}</span></div>
+              </section>
+              <section className="data-panel">
+                <div className="data-panel-heading"><div><span className="eyebrow">DATA TRANSPARENCY</span><h3>Verification status</h3></div><ShieldCheck size={18}/></div>
+                <div className="trust-explanation"><TrustState state={transparency?.nav.quality_state || "unknown"}/><p>{transparency?.nav.quality_reason || "No NAV quality assessment is available."}</p></div>
+                <div className="identifier-row"><div><strong>Freshness</strong><small>Latest observation check</small></div><span>{transparency?.nav.freshness_assessment || "Not assessed"}</span></div>
+                <div className="identifier-row"><div><strong>Retrieved</strong><small>Source capture time</small></div><span>{formatTimestamp(transparency?.nav.latest_retrieved_at || null)}</span></div>
+              </section>
+            </div>
+            <section className="data-panel nav-history-panel">
+              <div className="data-panel-heading"><div><span className="eyebrow">HISTORICAL OBSERVATIONS</span><h3>NAV history</h3></div><span className="muted-meta">{nav.length} latest records</span></div>
+              {nav.length ? (
+                <div className="nav-table-wrap"><table className="nav-table"><thead><tr><th>Effective date</th><th>NAV</th><th>Quality</th><th>Retrieved</th><th>Parser</th></tr></thead><tbody>
+                  {nav.map((item, index) => <tr key={`${item.effective_date}-${index}`}><td>{item.effective_date}</td><td className="mono-value">{item.currency} {item.nav}</td><td><TrustState state={item.quality_state}/></td><td>{formatTimestamp(item.retrieved_at)}</td><td>{item.parser_version}</td></tr>)}
+                </tbody></table></div>
+              ) : <p className="muted-copy">No NAV observations are available for this scheme.</p>}
+            </section>
+            {detail.metadata_history.length > 0 && (
+              <section className="data-panel nav-history-panel">
+                <div className="data-panel-heading"><div><span className="eyebrow">EFFECTIVE-DATED RECORD</span><h3>Metadata history</h3></div></div>
+                {detail.metadata_history.map((item, index) => <div className="identifier-row" key={`${item.effective_date}-${index}`}><div><strong>{item.name}</strong><small>{item.plan || "Plan unavailable"} · {item.option || "Option unavailable"}</small></div><span>{item.effective_date}</span></div>)}
+              </section>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="fund-catalogue">
+      <div className="catalogue-toolbar">
+        <div className="catalogue-count"><strong>{loading ? "—" : total.toLocaleString("en-IN")}</strong><span>schemes in catalogue</span></div>
+        <label className="catalogue-search"><Search size={16}/><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search scheme names…" aria-label="Search scheme names"/><kbd>SEARCH</kbd></label>
+      </div>
+      {error && <div className="catalogue-message error-message"><Database size={17}/><div><strong>Catalogue unavailable</strong><small>{error}</small></div></div>}
+      {loading && <div className="catalogue-message"><RefreshCw className="spin" size={17}/> Loading official scheme catalogue…</div>}
+      {!loading && !error && catalogue && catalogue.items.length === 0 && (
+        <div className="catalogue-empty">
+          <div className="empty-icon"><Database size={24}/></div>
+          <span className="eyebrow">NO SCHEME RECORDS PUBLISHED</span>
+          <h2>{query ? "No matching schemes" : "The catalogue is awaiting approved data"}</h2>
+          <p>{query ? "Try a different scheme name or clear the search." : "Fundscope Pro does not display sample financial records. This catalogue will populate after official source data is ingested, validated and approved for publication."}</p>
+          {query && <button className="secondary-action" onClick={() => setQuery("")}>Clear search</button>}
+        </div>
+      )}
+      {!loading && !error && catalogue && catalogue.items.length > 0 && (
+        <>
+          <div className="catalogue-table-wrap"><table className="catalogue-table"><thead><tr><th>SCHEME</th><th>CATEGORY</th><th>PLAN</th><th>OPTION</th><th></th></tr></thead><tbody>
+            {catalogue.items.map((scheme) => (
+              <tr key={scheme.id} onClick={() => setSelectedId(scheme.id)}>
+                <td><button className="scheme-link" onClick={() => setSelectedId(scheme.id)}>{scheme.name}<small>{scheme.provider_scheme_code}</small></button></td>
+                <td>{scheme.category || "—"}</td><td>{scheme.plan || "—"}</td><td>{scheme.option || "—"}</td>
+                <td><button className="row-open" aria-label={`Open ${scheme.name}`}><ChevronRight size={16}/></button></td>
+              </tr>
+            ))}
+          </tbody></table></div>
+          <div className="catalogue-pagination"><span>Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total.toLocaleString("en-IN")}</span><div><button disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}><ChevronLeft size={15}/> Previous</button><span>Page {page + 1} / {pageCount}</span><button disabled={(page + 1) * PAGE_SIZE >= total} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={15}/></button></div></div>
+        </>
+      )}
+      <div className="catalogue-footnote"><Clock3 size={13}/> Values are shown with their source and quality state. No investment recommendation is implied.</div>
+    </section>
+  );
+}
