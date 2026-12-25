@@ -4,6 +4,7 @@ import { TransparencyDashboard } from "./TransparencyDashboard";
 import { FundCompare } from "./FundCompare";
 import { ResearchLab } from "./ResearchLab";
 import { LearnCenter } from "./LearnCenter";
+import { OverviewDashboard } from "./OverviewDashboard";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
@@ -90,23 +91,7 @@ function App() {
           <div className="page-topline"><div><div className="eyebrow">INDIA · MUTUAL FUNDS & SIF</div><h1>{active === "Overview" ? "Research overview" : active}</h1><p>{active === "Overview" ? "A clearer view of funds begins with trustworthy data." : activeDescription}</p></div><div className="asof-pill"><span/> FOUNDATION PREVIEW</div></div>
 
           {active === "Overview" ? (
-            <>
-              <section className="welcome-panel">
-                <div className="welcome-copy"><div className="panel-kicker"><Sparkles size={14}/> BUILT AROUND EVIDENCE</div><h2>See the data.<br/><em>Understand the fund.</em></h2><p>Research Indian Mutual Funds and Specialised Investment Funds through transparent sources, traceable observations and reproducible analysis.</p><div className="welcome-actions"><button className="primary-action" onClick={() => selectPage("Mutual Funds")}>Explore research <ArrowUpRight size={15}/></button><button className="secondary-action" onClick={() => selectPage("Data Transparency")}>Data principles</button></div></div>
-                <div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><Database size={30}/><span>DATA FIRST</span></div><div className="orbit-tag tag-top">SOURCE TRACEABLE</div><div className="orbit-tag tag-bottom">METHODOLOGY LED</div></div>
-              </section>
-
-              <div className="section-heading"><div><span className="eyebrow">PLATFORM COVERAGE</span><h2>Research modules</h2></div><span className="muted-meta">Availability updates as integrations pass review</span></div>
-              <section className="module-grid">
-                {navigation.filter(item => ["Mutual Funds","SIF Explorer","Screener","Compare","Research Lab","Data Transparency"].includes(item.label)).map(({label,icon:Icon}) => (
-                  <button className="module-card" key={label} onClick={() => selectPage(label)}>
-                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : label === "Screener" ? "METADATA FILTERS · ANALYTICS PENDING" : label === "Compare" ? "NAV ALIGNMENT · RETURNS PENDING" : label === "Research Lab" ? "METHODOLOGY READY · CALCULATIONS PENDING" : "IN DEVELOPMENT"}</div>
-                  </button>
-                ))}
-              </section>
-
-              <section className="integrity-panel"><div className="integrity-icon"><ShieldCheck size={20}/></div><div><span className="eyebrow">DATA INTEGRITY</span><h3>No sample financial figures. No invented performance.</h3><p>The research APIs are connected. Financial records will appear only after official ingestion, validation and the required approval gates. Unsupported metrics remain unavailable.</p></div><button className="text-action" onClick={() => selectPage("Data Transparency")}>How we verify data <ArrowUpRight size={14}/></button></section>
-            </>
+            <OverviewDashboard />
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
           ) : active === "Learn" ? (
