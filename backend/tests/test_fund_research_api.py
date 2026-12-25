@@ -189,3 +189,18 @@ def test_transparency_overview_aggregates_coverage_without_claiming_freshness(fu
     assert payload["trust_policy"]["cross_checked_requires_independent_source"] is True
     assert payload["trust_policy"]["raw_archive_objects_are_private"] is True
 
+def test_scheme_search_matches_isin_and_provider_scheme_code(fund_api):
+    client, scheme_id = fund_api
+    isin_response = client.get(
+        "/api/v1/schemes/search", params={"q": "INF000A01000"}
+    )
+    code_response = client.get(
+        "/api/v1/schemes/search", params={"q": "100001"}
+    )
+    assert isin_response.status_code == 200
+    assert code_response.status_code == 200
+    assert isin_response.json()["total"] == 1
+    assert code_response.json()["total"] == 1
+    assert isin_response.json()["items"][0]["id"] == scheme_id
+    assert code_response.json()["items"][0]["id"] == scheme_id
+
