@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Plus, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, Check, Plus, RefreshCw, Search, X } from "lucide-react";
 
 type Scheme = {
   id: number;
