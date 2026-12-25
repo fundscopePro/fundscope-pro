@@ -18,6 +18,23 @@ from app.services.raw_source_archival import archive_source_payload
 PARSER_VERSION = "amfi-8col-legacy6-v1"
 
 
+def _validate_feed_integrity(rows) -> None:
+    """Reject ambiguous duplicate scheme records before any NAV writes.
+
+    A single official snapshot must contain at most one row per provider scheme
+    code. Even byte-for-byte duplicate rows are rejected: silently deduplicating
+    would hide a source-feed anomaly and make row counts misleading.
+    """
+    seen: set[str] = set()
+    for row in rows:
+        if row.scheme_code in seen:
+            raise ValueError(
+                f"AMFI feed contains duplicate scheme code {row.scheme_code}; "
+                "the entire feed was rejected before NAV writes"
+            )
+        seen.add(row.scheme_code)
+
+
 @dataclass(frozen=True)
 class IngestionSummary:
     run_id: int
@@ -89,6 +106,7 @@ def ingest_amfi_payload(
         rows = parse_amfi_nav(content, fund_type=fund_type)
         if not rows:
             raise ValueError("AMFI payload contained no valid NAV rows; no NAV records were written")
+        _validate_feed_integrity(rows)
 
         run.records_seen = len(rows)
         schemes_created = records_written = conflicts = 0

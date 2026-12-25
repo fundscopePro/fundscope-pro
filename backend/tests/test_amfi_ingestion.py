@@ -80,3 +80,25 @@ def test_invalid_payload_is_archived_but_creates_failed_run_without_navs(tmp_pat
             )
         assert db.query(IngestionRun).one().status == "failed"
         assert db.query(NavObservation).count() == 0
+
+
+
+@pytest.mark.parametrize("second_row", [
+    "100001;INF000A01000;INF000A01018;Example Equity Fund - Direct Plan - Growth;Direct Plan;Growth;12.3456;18-Dec-2026",
+    "100001;INF000A01000;INF000A01018;Example Equity Fund - Direct Plan - Growth;Direct Plan;Growth;99.9999;18-Dec-2026",
+])
+def test_duplicate_scheme_code_rejects_entire_feed_before_scheme_or_nav_writes(tmp_path, second_row):
+    duplicate_feed = MF_FEED.rstrip() + "\n" + second_row + "\n"
+    with make_session() as db:
+        with pytest.raises(ValueError, match="duplicate scheme code 100001"):
+            ingest_amfi_payload(
+                db, LocalRawArchive(tmp_path), fund_type="mutual_fund",
+                payload=duplicate_feed.encode(),
+            )
+
+        # The original payload and failed run remain traceable, but the NAV
+        # transaction is rolled back in full.
+        failed_run = db.query(IngestionRun).one()
+        assert failed_run.status == "failed"
+        assert db.query(FundScheme).count() == 0
+        assert db.query(NavObservation).count() == 0
