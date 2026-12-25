@@ -12,14 +12,14 @@
 ## Current verified baseline (2026-12-25)
 - React + TypeScript + Vite frontend and FastAPI backend foundations are in the repository's main branch.
 - Read-only APIs are implemented for paginated scheme search, scheme profiles, effective-dated identifiers/metadata, NAV history, source registry and data-transparency overview.
-- Public UI is connected in code for Mutual Funds, SIF Explorer, metadata Screener, exact-date NAV Compare and Data Transparency. These screens have loading, empty and error states and do not fabricate financial values.
+- Public UI is connected in code for the live research overview, Mutual Funds, SIF Explorer, metadata Screener, exact-date NAV Compare, methodology-first Research Lab, searchable Learn Center and Data Transparency. Global search matches scheme names, provider codes and effective-dated identifiers such as ISIN. NAV history can expose a raw archive SHA-256 and byte size without exposing private storage keys. These screens have loading, empty and error states and do not fabricate financial values.
 - The Render API service exists, but its latest verified live deployment is still older commit `445ab164` from the production-readiness/storage preflight work. Current main-branch API changes are not deployed because Render auto-deploy is disabled. The API runs in Oregon while production Supabase Postgres is in `ap-south-1`; region alignment needs a planned review. The latest Vercel frontend deployment remains unverified.
 - Supabase PostgreSQL production schema was last verified at Alembic revision `0003_data_quality_checks`. Migrations `0004`–`0006` are merged in code but production application of those migrations is not verified.
 - Private Supabase Storage bucket and archive adapter are configured; the non-writing production connectivity preflight previously passed.
 - Official AMFI MF and SIF feed parsing/client foundation and manual-only production ingestion workflow exist.
 - Automated safeguards cover archive-before-write, checksum/size verification, rollback, duplicate rejection, backdated metadata/ISIN handling, idempotent archive replay and persisted per-run quality checks.
 - No live MF/SIF NAV ingestion has been performed or approved. Production ingestion remains paused pending separate explicit authorization.
-- Licensed third-party provider entitlements, verified total-return analytics, portfolio/advisor workspaces, security/regulatory review and launch readiness remain incomplete.
+- AMFI MF/SIF usage terms remain under review before public redistribution or commercial use. Licensed third-party provider entitlements, verified total-return inputs/API analytics, portfolio/advisor workspaces, security/regulatory review and launch readiness remain incomplete.
 
 ## Delivery phases and acceptance gates
 
@@ -69,7 +69,7 @@ Acceptance:
 
 ### Phase 3 — Premium public frontend (first research workspaces implemented; deployment/data pending)
 
-Status: the main branch contains the Mutual Funds/SIF catalogue and details, metadata screener, exact-date NAV observation comparison and Data Transparency dashboard. These are not a complete product: performance analytics, detailed dashboards, alerts, responsive/accessibility review and production deployment remain outstanding.
+Status: the main branch contains an API-backed research overview, Mutual Funds/SIF catalogue and details, global name/code/ISIN search, metadata screener, exact-date NAV observation comparison, methodology-first Research Lab, searchable Learn Center and Data Transparency dashboard. These are not a complete product: live deployment, licensed data, published performance analytics, detailed portfolio dashboards, alerts, accessibility review and production launch remain outstanding.
 
 Deliverables:
 - Responsive homepage and research overview.
