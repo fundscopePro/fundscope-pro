@@ -279,7 +279,8 @@ def ingest_amfi_payload(
             if is_current_metadata:
                 for field, value in metadata_values.items():
                     setattr(scheme, field, value)
-                scheme.active = True
+                # Existing lifecycle state is not inferred from feed presence.
+                # Only explicit lifecycle reconciliation may reactivate a scheme.
 
             identifiers = (
                 ("ISIN", row.isin_growth_or_payout),
