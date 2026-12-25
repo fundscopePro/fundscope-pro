@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
@@ -35,6 +36,9 @@ def run_nav_quality_checks(
     if stale_after_days < 1:
         raise ValueError("stale_after_days must be at least 1")
     now = checked_at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    market_date = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
     provider = db.scalar(select(Provider).where(Provider.code == provider_code))
     if provider is None:
         raise ValueError(f"Unknown provider_code: {provider_code}")
@@ -78,8 +82,12 @@ def run_nav_quality_checks(
     if latest_date is None:
         freshness_status, freshness_severity = "failed", "error"
         freshness_message, observed = "No NAV observations exist for this provider.", None
+    elif latest_date > market_date:
+        freshness_status, freshness_severity = "failed", "error"
+        freshness_message = "Latest NAV observation is future-dated relative to the Indian market calendar."
+        observed = f"{latest_date.isoformat()} (future date)"
     else:
-        age_days = (now.date() - latest_date).days
+        age_days = (market_date - latest_date).days
         is_stale = age_days > stale_after_days
         freshness_status = "warning" if is_stale else "passed"
         freshness_severity = "warning"
