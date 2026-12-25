@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal, engine, settings
 from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot
@@ -145,7 +145,16 @@ def search_schemes(
     with SessionLocal() as db:
         query = select(FundScheme).where(FundScheme.active.is_(True))
         if q and q.strip():
-            query = query.where(FundScheme.name.ilike(f"%{q.strip()}%"))
+            search_term = q.strip()
+            identifier_match = select(SchemeIdentifier.id).where(
+                SchemeIdentifier.scheme_id == FundScheme.id,
+                SchemeIdentifier.identifier_value.ilike(f"%{search_term}%"),
+            ).exists()
+            query = query.where(or_(
+                FundScheme.name.ilike(f"%{search_term}%"),
+                FundScheme.provider_scheme_code.ilike(f"%{search_term}%"),
+                identifier_match,
+            ))
         if fund_type:
             query = query.where(FundScheme.fund_type == fund_type)
         if category and category.strip():
