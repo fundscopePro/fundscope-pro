@@ -21,7 +21,7 @@ def is_successful_ingestion_status(status: str) -> bool:
 
 
 def main() -> int:
-    parser = argparse.Argument(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--fund-type",
         choices=("mutual_fund", "sif", "both"),
