@@ -57,6 +57,8 @@ jobs:
           CREATE ROLE anon NOLOGIN;
           CREATE ROLE authenticated NOLOGIN;
           CREATE ROLE supabase_admin NOLOGIN;
+          CREATE FUNCTION public.security_existing_function_test() RETURNS integer LANGUAGE sql AS 'SELECT 1';
+          GRANT EXECUTE ON FUNCTION public.security_existing_function_test() TO anon, authenticated;
           GRANT USAGE ON SCHEMA public TO anon, authenticated;
           GRANT USAGE, CREATE ON SCHEMA public TO supabase_admin;
           ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
