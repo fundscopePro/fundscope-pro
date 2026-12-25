@@ -26,7 +26,7 @@ const descriptions: Record<string, string> = {
   "SIF Explorer": "Discover specialised investment funds with official disclosures and sourced strategy context.",
   "Screener": "Filter schemes using only supported, quality-qualified and appropriately licensed fields.",
   "Compare": "Compare supported schemes across aligned periods, inputs and documented methodologies.",
-  "Research Lab": "Explore reproducible performance and risk analysis when verified data coverage is available.",
+  "Research Lab": "Review reproducible performance and risk methodologies, required inputs and data-readiness gates before numerical analytics are enabled.",
   "Data Transparency": "Understand data sources, freshness, quality states, methodology and known limitations.",
   "Learn": "Build your understanding of mutual funds, SIFs, risk measures and research terminology.",
 };

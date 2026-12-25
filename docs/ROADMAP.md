@@ -7,7 +7,7 @@
 - Ambition: complete production-grade platform; no shortcuts that compromise data trust or security.
 - Product: Indian Mutual Funds and SIF.
 - Data: authentic, licensed, source-attributed and quality-checked only.
-- **MF ingestion is on hold until the product blueprint and safety gates are agreed.**
+- **Production MF/SIF ingestion remains paused until separate explicit user authorization.**
 
 ## Current verified baseline (2026-12-25)
 - React + TypeScript + Vite frontend and FastAPI backend foundations are in the repository's main branch.
@@ -81,14 +81,23 @@ Acceptance:
 - Every page is connected to real API responses or clearly labelled as unavailable/not yet supported.
 - Usability, accessibility and performance checks pass.
 
-### Phase 4 — Research and analytics engine (not yet implemented)
+### Phase 4 — Research and analytics engine (pure calculation foundation implemented; verified inputs and API publication pending)
+
+Status: main contains a side-effect-free, versioned calculation module for CAGR, simple returns, fixed-observation rolling returns, annualised volatility, Sharpe ratio, beta and maximum drawdown. Regression tests cover known answers, invalid values, duplicate dates, explicit annualisation frequency and exact date alignment. The functions require explicitly named distribution-adjusted total-return index inputs; they are not wired to raw NAV, production data or public API routes. Methodology is documented in `docs/ANALYTICS_METHODOLOGY.md`.
+
+Remaining gate: source and license distribution-adjusted total-return inputs, benchmark TRI and a documented risk-free rate series; validate coverage and methodology before publishing numerical analytics.
+
 Deliverables:
-- Absolute returns, CAGR, rolling returns, volatility, Sharpe, beta and drawdown.
+- Integrate verified distribution-adjusted total-return inputs with full source lineage.
 - Correct benchmark/TRI mapping and dividend/distribution treatment.
+- Integrate a documented risk-free rate series and frequency conventions.
+- Expose analytics through read-only APIs only after data coverage and trust gates pass.
+- Absolute returns, CAGR, rolling returns, volatility, Sharpe, beta and drawdown.
 - Peer/category comparisons, portfolio exposure and fee/expense analytics where verified inputs exist.
 Acceptance:
-- Documented formulas, methodology versions, known test cases and regression tests.
+- Documented formulas, methodology versions, known test cases and regression tests (pure engine baseline complete).
 - Suppress results when observation coverage or licensed inputs are insufficient.
+- Every published result carries its input window, source lineage, trust state, methodology version and annualisation convention.
 
 ### Phase 5 — SIF intelligence (catalogue shell only; data and strategy research pending)
 Deliverables:
