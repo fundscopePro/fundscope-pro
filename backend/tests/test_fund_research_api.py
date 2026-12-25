@@ -161,3 +161,29 @@ def test_scheme_endpoints_return_404_for_unknown_scheme(fund_api):
     assert client.get("/api/v1/schemes/99999").status_code == 404
     assert client.get("/api/v1/schemes/99999/nav").status_code == 404
     assert client.get("/api/v1/schemes/99999/transparency").status_code == 404
+
+def test_source_registry_reports_only_official_amfi_feeds_and_observed_status(fund_api):
+    client, _ = fund_api
+    response = client.get("/api/v1/sources")
+    assert response.status_code == 200
+    sources = {item["code"]: item for item in response.json()}
+    assert set(sources) == {"AMFI_MF", "AMFI_SIF"}
+    assert sources["AMFI_MF"]["configured"] is True
+    assert sources["AMFI_MF"]["status"] == "not_ingested"
+    assert sources["AMFI_SIF"]["configured"] is False
+    assert sources["AMFI_SIF"]["status"] == "not_ingested"
+
+
+def test_transparency_overview_aggregates_coverage_without_claiming_freshness(fund_api):
+    client, _ = fund_api
+    response = client.get("/api/v1/transparency/overview")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["coverage"]["active_schemes"] == 1
+    assert payload["coverage"]["nav_observations"] == 1
+    assert payload["coverage"]["nav_quality_states"] == {"unverified": 1}
+    assert payload["latest_data"]["freshness_assessment"] == "not_assessed"
+    assert payload["ingestion_runs"]["recent"] == []
+    assert payload["trust_policy"]["verified_requires_independent_reconciliation"] is True
+    assert payload["trust_policy"]["raw_archive_objects_are_private"] is True
+
