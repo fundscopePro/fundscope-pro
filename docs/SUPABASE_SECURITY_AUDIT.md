@@ -39,7 +39,7 @@ This finding is not a confirmed public data disclosure. The inspected tables wer
 
 ## Implemented code hardening (not yet applied to production)
 
-- Migration file `backend/migrations/versions/0008_restrict_public_schema_access.py` (revision `0008_public_schema_acl`) is merged in PR #72. It enables RLS on current application tables, revokes all table/sequence/function privileges from `anon` and `authenticated`, and removes matching default privileges for `postgres` and optional `supabase_admin`.
+- Migration file `backend/migrations/versions/0008_restrict_public_schema_access.py` (revision `0008_public_schema_acl`) was introduced in PR #72 and completed in PR #74, including inherited `PUBLIC EXECUTE` hardening. It enables RLS on current application tables, revokes all table/sequence/function privileges from `anon` and `authenticated`, and removes matching default privileges for `postgres` and optional `supabase_admin`.
 - A dedicated PostgreSQL 17 CI job provisions Supabase-like roles with broad grants, runs the full migration chain, and verifies current and future table/sequence access. The PostgreSQL security job passed, as did backend, frontend and backend-container checks.
 - The migration is merged into GitHub `main` but has not been applied to production. Production database remains at `0003_data_quality_checks`. Applying `0004–0008` requires explicit production-change approval.
 
