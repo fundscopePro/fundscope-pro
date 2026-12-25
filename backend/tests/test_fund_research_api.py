@@ -96,6 +96,7 @@ def fund_api():
                 retrieved_at=datetime(2026, 12, 18, 13, 0, tzinfo=timezone.utc),
                 raw_value="12.3456",
                 raw_payload_ref=archive.storage_key,
+                raw_source_archive_id=archive.id,
                 parser_version="test",
                 quality_state="unverified",
                 quality_reason="Independent reconciliation has not been performed.",
