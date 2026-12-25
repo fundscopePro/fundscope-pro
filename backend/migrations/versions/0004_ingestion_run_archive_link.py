@@ -9,26 +9,29 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column(
-        "ingestion_runs",
-        sa.Column("raw_source_archive_id", sa.Integer(), nullable=True),
-    )
-    op.create_foreign_key(
-        "fk_ingestion_runs_raw_source_archive",
-        "ingestion_runs",
-        "raw_source_archives",
-        ["raw_source_archive_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_index(
-        "ix_ingestion_runs_raw_source_archive_id",
-        "ingestion_runs",
-        ["raw_source_archive_id"],
-    )
+    # Batch mode supports SQLite CI and PostgreSQL production migrations.
+    with op.batch_alter_table("ingestion_runs") as batch_op:
+        batch_op.add_column(
+            sa.Column("raw_source_archive_id", sa.Integer(), nullable=True),
+        )
+        batch_op.create_foreign_key(
+            "fk_ingestion_runs_raw_source_archive",
+            "raw_source_archives",
+            ["raw_source_archive_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        batch_op.create_index(
+            "ix_ingestion_runs_raw_source_archive_id",
+            ["raw_source_archive_id"],
+        )
 
 
 def downgrade():
-    op.drop_index("ix_ingestion_runs_raw_source_archive_id", table_name="ingestion_runs")
-    op.drop_constraint("fk_ingestion_runs_raw_source_archive", "ingestion_runs", type_="foreignkey")
-    op.drop_column("ingestion_runs", "raw_source_archive_id")
+    with op.batch_alter_table("ingestion_runs") as batch_op:
+        batch_op.drop_index("ix_ingestion_runs_raw_source_archive_id")
+        batch_op.drop_constraint(
+            "fk_ingestion_runs_raw_source_archive",
+            type_="foreignkey",
+        )
+        batch_op.drop_column("raw_source_archive_id")
