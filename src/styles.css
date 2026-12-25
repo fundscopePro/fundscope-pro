@@ -248,3 +248,25 @@
 @media(max-width:1050px){.learn-topic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.learn-hero{align-items:flex-start;flex-direction:column;padding:20px}.learn-topic-grid{grid-template-columns:1fr}.learn-topic-trigger{min-height:135px}.learn-search-row{align-items:flex-start;flex-direction:column}.learn-search{max-width:none;width:100%}}
 
+/* Live API-backed overview dashboard */
+.overview-dashboard{display:flex;flex-direction:column;gap:17px}
+.overview-live-label{display:inline-flex;align-items:center;gap:7px;color:#9ac9ba;font:8px var(--mono);letter-spacing:.7px}
+.overview-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.overview-metric{display:flex;flex-direction:column;gap:8px}
+.overview-metric>strong{color:#e6eef3;font:700 24px var(--display);letter-spacing:-.4px}
+.overview-metric>small{color:#8194a7;font-size:9px;line-height:1.5}
+.overview-detail-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:11px;align-items:stretch}
+.overview-source-panel,.overview-freshness-panel{display:flex;flex-direction:column;gap:5px}
+.overview-source-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #1d2c39}
+.overview-source-row:last-child{border-bottom:0}
+.overview-source-row strong{display:block;color:#dce6ed;font-size:10px}
+.overview-source-row small{display:block;margin-top:4px;color:#8296a8;font-size:8px}
+.overview-source-status{display:flex;align-items:center;gap:7px;white-space:nowrap;color:#9bb0c0;font:8px var(--mono)}
+.overview-freshness-date{padding:10px 0 13px;color:#e2eee9;font:700 20px var(--display)}
+.overview-freshness-panel .identifier-row{padding:11px 0}
+.overview-trust-note{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:10px;border:1px solid #334a55;border-radius:5px;background:#14232b;color:#a5bdc5;font-size:9px;line-height:1.6}
+.overview-trust-note svg{flex:none;color:#80cdb4}
+.overview-footer-note{color:#8194a7;font-size:9px}
+@media(max-width:900px){.overview-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-detail-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.overview-source-row{align-items:flex-start;flex-direction:column}.overview-source-status{align-self:flex-start}}
+
