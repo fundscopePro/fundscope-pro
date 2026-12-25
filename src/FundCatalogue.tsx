@@ -87,6 +87,7 @@ function TrustState({ state }: { state: string }) {
 
 export function FundCatalogue({ fundType, enableFilters = false, initialQuery = "" }: { fundType?: FundType; enableFilters?: boolean; initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
+  const [filterFundType, setFilterFundType] = useState<FundType | "">("");
   const [category, setCategory] = useState("");
   const [plan, setPlan] = useState("");
   const [option, setOption] = useState("");
@@ -115,6 +116,7 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
       offset: String(page * PAGE_SIZE),
     });
     if (fundType) params.set("fund_type", fundType);
+    else if (enableFilters && filterFundType) params.set("fund_type", filterFundType);
     if (query.trim()) params.set("q", query.trim());
     if (category.trim()) params.set("category", category.trim());
     if (plan.trim()) params.set("plan", plan.trim());
@@ -127,7 +129,7 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [fundType, query, category, plan, option, page]);
+  }, [fundType, enableFilters, filterFundType, query, category, plan, option, page]);
 
   useEffect(() => {
     if (selectedId === null) {
@@ -224,16 +226,17 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
     <section className="fund-catalogue">
       <div className="catalogue-toolbar">
         <div className="catalogue-count"><strong>{loading ? "—" : total.toLocaleString("en-IN")}</strong><span>schemes in catalogue</span></div>
-        <label className="catalogue-search"><Search size={16}/><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search scheme names…" aria-label="Search scheme names"/><kbd>SEARCH</kbd></label>
+        <label className="catalogue-search"><Search size={16}/><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search scheme name, provider code or ISIN…" aria-label="Search scheme name, provider code or ISIN"/><kbd>SEARCH</kbd></label>
       </div>
       {enableFilters && (
         <div className="screener-filters">
           <div className="screener-filter-heading"><div><span className="eyebrow">SUPPORTED FILTERS</span><strong>Scheme metadata</strong></div><span>Performance and risk filters unlock when validated observations are available.</span></div>
           <div className="screener-filter-inputs">
+            <label>Fund type<select value={filterFundType} onChange={(event) => { setFilterFundType(event.target.value as FundType | ""); setPage(0); }}><option value="">All types</option><option value="mutual_fund">Mutual Funds</option><option value="sif">SIF</option></select></label>
             <label>Category<input value={category} onChange={(event) => { setCategory(event.target.value); setPage(0); }} placeholder="e.g. Equity"/></label>
             <label>Plan<input value={plan} onChange={(event) => { setPlan(event.target.value); setPage(0); }} placeholder="e.g. Direct Plan"/></label>
             <label>Option<input value={option} onChange={(event) => { setOption(event.target.value); setPage(0); }} placeholder="e.g. Growth"/></label>
-            <button onClick={() => { setCategory(""); setPlan(""); setOption(""); setQuery(""); setPage(0); }}>Clear filters</button>
+            <button onClick={() => { setFilterFundType(""); setCategory(""); setPlan(""); setOption(""); setQuery(""); setPage(0); }}>Clear filters</button>
           </div>
         </div>
       )}
@@ -244,7 +247,7 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
           <div className="empty-icon"><Database size={24}/></div>
           <span className="eyebrow">NO SCHEME RECORDS PUBLISHED</span>
           <h2>{query ? "No matching schemes" : "The catalogue is awaiting approved data"}</h2>
-          <p>{query ? "Try a different scheme name or clear the search." : "Fundscope Pro does not display sample financial records. This catalogue will populate after official source data is ingested, validated and approved for publication."}</p>
+          <p>{query ? "Try a different scheme name, provider code or ISIN, or clear the search." : "Fundscope Pro does not display sample financial records. This catalogue will populate after official source data is ingested, validated and approved for publication."}</p>
           {query && <button className="secondary-action" onClick={() => setQuery("")}>Clear search</button>}
         </div>
       )}
