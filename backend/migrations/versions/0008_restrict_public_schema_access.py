@@ -46,7 +46,7 @@ def upgrade():
     )
     op.execute(
         "REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public "
-        "FROM anon, authenticated"
+        "FROM PUBLIC, anon, authenticated"
     )
 
     # Supabase projects can carry broad default ACLs for both roles that create
@@ -64,6 +64,14 @@ def upgrade():
         "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
         "REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated"
     )
+    # PostgreSQL grants EXECUTE on new functions to PUBLIC by default. A
+    # schema-scoped REVOKE cannot cancel that global default, so remove it for
+    # functions created by the application migration owner. Intended public
+    # RPCs must receive explicit, reviewed EXECUTE grants.
+    op.execute(
+        "ALTER DEFAULT PRIVILEGES FOR ROLE postgres "
+        "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
+    )
 
     # supabase_admin exists on Supabase-managed projects but not on every
     # PostgreSQL installation, so keep the migration portable.
@@ -75,6 +83,7 @@ def upgrade():
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
+                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC';
             END IF;
         END
         $$
