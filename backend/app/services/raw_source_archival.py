@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from hashlib import sha256
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,14 @@ def archive_source_payload(
     rolls back; retries are safe because storage is content-addressed.
     """
     archived = archive_store.archive(provider_code, dataset, payload)
+    expected_digest = sha256(payload).hexdigest()
+    if archived.content_sha256 != expected_digest:
+        raise RuntimeError("Archive adapter returned a content hash that does not match the source payload")
+    if archived.byte_size != len(payload):
+        raise RuntimeError("Archive adapter returned a byte size that does not match the source payload")
+    if not archived.storage_key:
+        raise RuntimeError("Archive adapter returned an empty storage key")
+
     existing = db.scalar(
         select(RawSourceArchive).where(
             RawSourceArchive.provider_code == provider_code,
