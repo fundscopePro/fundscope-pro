@@ -92,7 +92,7 @@ function App() {
               <section className="module-grid">
                 {navigation.filter(item => ["Mutual Funds","SIF Explorer","Screener","Compare","Research Lab","Data Transparency"].includes(item.label)).map(({label,icon:Icon}) => (
                   <button className="module-card" key={label} onClick={() => selectPage(label)}>
-                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : "IN DEVELOPMENT"}</div>
+                    <div className="module-icon"><Icon size={19}/></div><div className="module-title">{label}<ArrowUpRight size={14}/></div><p>{descriptions[label]}</p><div className="module-state"><span className="status-dot muted-dot"/> {["Mutual Funds", "SIF Explorer", "Data Transparency"].includes(label) ? "API CONNECTED · DATA PENDING" : label === "Screener" ? "METADATA FILTERS · ANALYTICS PENDING" : "IN DEVELOPMENT"}</div>
                   </button>
                 ))}
               </section>
@@ -101,6 +101,8 @@ function App() {
             </>
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
+          ) : active === "Screener" ? (
+            <FundCatalogue key={active} enableFilters />
           ) : active === "Mutual Funds" || active === "SIF Explorer" ? (
             <FundCatalogue key={active} fundType={active === "SIF Explorer" ? "sif" : "mutual_fund"} />
           ) : (

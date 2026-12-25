@@ -79,8 +79,11 @@ function TrustState({ state }: { state: string }) {
   return <span className={`trust-state trust-${state}`}>{label}</span>;
 }
 
-export function FundCatalogue({ fundType }: { fundType: FundType }) {
+export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: FundType; enableFilters?: boolean }) {
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [plan, setPlan] = useState("");
+  const [option, setOption] = useState("");
   const [page, setPage] = useState(0);
   const [catalogue, setCatalogue] = useState<SchemePage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,11 +100,14 @@ export function FundCatalogue({ fundType }: { fundType: FundType }) {
     setLoading(true);
     setError("");
     const params = new URLSearchParams({
-      fund_type: fundType,
       limit: String(PAGE_SIZE),
       offset: String(page * PAGE_SIZE),
     });
+    if (fundType) params.set("fund_type", fundType);
     if (query.trim()) params.set("q", query.trim());
+    if (category.trim()) params.set("category", category.trim());
+    if (plan.trim()) params.set("plan", plan.trim());
+    if (option.trim()) params.set("option", option.trim());
     apiGet<SchemePage>(`/api/v1/schemes/search?${params.toString()}`, controller.signal)
       .then(setCatalogue)
       .catch((reason: unknown) => {
@@ -110,7 +116,7 @@ export function FundCatalogue({ fundType }: { fundType: FundType }) {
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [fundType, query, page]);
+  }, [fundType, query, category, plan, option, page]);
 
   useEffect(() => {
     if (selectedId === null) {
@@ -209,6 +215,17 @@ export function FundCatalogue({ fundType }: { fundType: FundType }) {
         <div className="catalogue-count"><strong>{loading ? "—" : total.toLocaleString("en-IN")}</strong><span>schemes in catalogue</span></div>
         <label className="catalogue-search"><Search size={16}/><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Search scheme names…" aria-label="Search scheme names"/><kbd>SEARCH</kbd></label>
       </div>
+      {enableFilters && (
+        <div className="screener-filters">
+          <div className="screener-filter-heading"><div><span className="eyebrow">SUPPORTED FILTERS</span><strong>Scheme metadata</strong></div><span>Performance and risk filters unlock when validated observations are available.</span></div>
+          <div className="screener-filter-inputs">
+            <label>Category<input value={category} onChange={(event) => { setCategory(event.target.value); setPage(0); }} placeholder="e.g. Equity"/></label>
+            <label>Plan<input value={plan} onChange={(event) => { setPlan(event.target.value); setPage(0); }} placeholder="e.g. Direct Plan"/></label>
+            <label>Option<input value={option} onChange={(event) => { setOption(event.target.value); setPage(0); }} placeholder="e.g. Growth"/></label>
+            <button onClick={() => { setCategory(""); setPlan(""); setOption(""); setQuery(""); setPage(0); }}>Clear filters</button>
+          </div>
+        </div>
+      )}
       {error && <div className="catalogue-message error-message"><Database size={17}/><div><strong>Catalogue unavailable</strong><small>{error}</small></div></div>}
       {loading && <div className="catalogue-message"><RefreshCw className="spin" size={17}/> Loading official scheme catalogue…</div>}
       {!loading && !error && catalogue && catalogue.items.length === 0 && (
