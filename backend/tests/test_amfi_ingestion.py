@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
-from app.models import FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
+from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.raw_archive import LocalRawArchive
 from app.services.amfi_ingestion import ingest_amfi_payload
 
@@ -411,4 +411,28 @@ def test_replaying_retired_historical_archive_is_idempotent(tmp_path):
         assert db.query(NavObservation).count() == 2
         assert db.query(RawSourceArchive).count() == 2
         assert db.query(IngestionRun).count() == 3
+
+def test_successful_ingestion_persists_quality_checks_linked_to_run(tmp_path):
+    with make_session() as db:
+        result = ingest_amfi_payload(
+            db, LocalRawArchive(tmp_path),
+            fund_type="mutual_fund", payload=MF_FEED.encode(),
+        )
+        run = db.get(IngestionRun, result.run_id)
+        checks = db.scalars(
+            select(DataQualityCheck)
+            .where(DataQualityCheck.ingestion_run_id == run.id)
+            .order_by(DataQualityCheck.check_type)
+        ).all()
+
+        assert {check.check_type for check in checks} == {
+            "archive_integrity",
+            "feed_parse",
+            "feed_nonempty",
+            "feed_integrity",
+            "nav_date_validation",
+            "scheme_persistence",
+        }
+        assert all(check.status == "passed" for check in checks)
+        assert all(check.entity_type == "ingestion_run" for check in checks)
 
