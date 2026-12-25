@@ -31,3 +31,8 @@
 - Current main head: `4cc96f5369bb35139a0104e1ca4f14198018dcf6`; no deployment was found for this SHA at inspection time.
 - Build/deployment attempts are rate-limited by the Hobby daily deployment cap. Wait for reset; do not upgrade or retry repeatedly without owner approval.
 - Frontend bundle points to `https://fundscope-pro-api.onrender.com`. Render deployment and database migration gates remain separate and unresolved.
+
+## Supabase security audit (2026-12-25)
+- Read-only inspection confirmed all eight current public application tables have RLS enabled and no policies; all eight were empty at inspection time. The Supabase Security Advisor reports eight informational `rls_enabled_no_policy` findings.
+- `anon` and `authenticated` currently have broad table grants (including TRUNCATE), and default privileges for `postgres` and `supabase_admin` grant broad table/sequence/function privileges to those roles. RLS blocks row-level access when no policies exist, but does not govern TRUNCATE. This is a least-privilege hardening gap, not evidence of a confirmed public data disclosure.
+- The frontend currently calls FastAPI, not the Supabase Data API. Before adding portfolios, watchlists, or advisor-client data, review and narrow these grants/default privileges, retain RLS, add ownership policies and two-user policy tests. No production security settings were changed. See `docs/SUPABASE_SECURITY_AUDIT.md`.
