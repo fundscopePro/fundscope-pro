@@ -63,7 +63,7 @@ class SchemeMetadataSnapshot(Base):
 
 class SchemeIdentifier(Base):
     __tablename__ = "scheme_identifiers"
-    __table_args__ = (UniqueConstraint("scheme_id", "identifier_type", "identifier_value", name="uq_scheme_identifier"),)
+    __table_args__ = (UniqueConstraint("scheme_id", "identifier_type", "identifier_value", "valid_from", name="uq_scheme_identifier_period"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="CASCADE"), index=True)
     identifier_type: Mapped[str] = mapped_column(String(30))
