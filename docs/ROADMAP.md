@@ -13,7 +13,7 @@
 - React + TypeScript + Vite frontend and FastAPI backend foundations are in the repository's main branch.
 - Read-only APIs are implemented for paginated scheme search, scheme profiles, effective-dated identifiers/metadata, NAV history, source registry and data-transparency overview.
 - Public UI is connected in code for Mutual Funds, SIF Explorer, metadata Screener, exact-date NAV Compare and Data Transparency. These screens have loading, empty and error states and do not fabricate financial values.
-- The Render API service and Vercel frontend projects exist, but the latest main-branch deployment of the new APIs/UI has not been independently verified. Render's repository configuration currently has automatic deployment disabled.
+- The Render API service exists, but its latest verified live deployment is still older commit `445ab164` from the production-readiness/storage preflight work. Current main-branch API changes are not deployed because Render auto-deploy is disabled. The API runs in Oregon while production Supabase Postgres is in `ap-south-1`; region alignment needs a planned review. The latest Vercel frontend deployment remains unverified.
 - Supabase PostgreSQL production schema was last verified at Alembic revision `0003_data_quality_checks`. Migrations `0004`–`0006` are merged in code but production application of those migrations is not verified.
 - Private Supabase Storage bucket and archive adapter are configured; the non-writing production connectivity preflight previously passed.
 - Official AMFI MF and SIF feed parsing/client foundation and manual-only production ingestion workflow exist.
