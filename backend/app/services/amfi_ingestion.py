@@ -361,6 +361,7 @@ def ingest_amfi_payload(
                     source_url=source_url,
                     retrieved_at=retrieved_at or utc_now(),
                     raw_payload_ref=archive.storage_key,
+                    raw_source_archive_id=archive.id,
                     raw_value=row.raw_nav_value,
                     parser_version=PARSER_VERSION,
                     quality_state="unverified",

@@ -89,6 +89,9 @@ class NavObservation(Base):
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     raw_payload_ref: Mapped[str | None] = mapped_column(String(500))
+    raw_source_archive_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_source_archives.id", ondelete="SET NULL"), index=True
+    )
     raw_value: Mapped[str] = mapped_column(String(80))
     parser_version: Mapped[str] = mapped_column(String(40), default="1")
     quality_state: Mapped[str] = mapped_column(String(30), default="unverified", index=True)
