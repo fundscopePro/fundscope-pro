@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, utc_now,
+    FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot, utc_now,
 )
 from app.providers.amfi import parse_amfi_nav
 from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
@@ -157,13 +157,35 @@ def ingest_amfi_payload(
                 db.add(scheme)
                 db.flush()
                 schemes_created += 1
-            else:
-                # Metadata can evolve in official feeds; update descriptive fields only.
-                scheme.name = row.scheme_name
-                scheme.plan = row.plan
-                scheme.option = row.option
-                scheme.category = row.category
-                scheme.active = True
+            metadata_values = {
+                "name": row.scheme_name,
+                "plan": row.plan,
+                "option": row.option,
+                "category": row.category,
+            }
+            latest_metadata = db.scalar(
+                select(SchemeMetadataSnapshot)
+                .where(SchemeMetadataSnapshot.scheme_id == scheme.id)
+                .order_by(SchemeMetadataSnapshot.captured_at.desc(), SchemeMetadataSnapshot.id.desc())
+                .limit(1)
+            )
+            if latest_metadata is None or any(
+                getattr(latest_metadata, field) != value
+                for field, value in metadata_values.items()
+            ):
+                db.add(SchemeMetadataSnapshot(
+                    scheme_id=scheme.id,
+                    raw_source_archive_id=archive.id,
+                    effective_date=row.nav_date,
+                    captured_at=retrieved_at or utc_now(),
+                    **metadata_values,
+                ))
+
+            # Keep a current searchable projection; retain every distinct
+            # descriptive version in the immutable source-linked history.
+            for field, value in metadata_values.items():
+                setattr(scheme, field, value)
+            scheme.active = True
 
             identifiers = (
                 ("ISIN", row.isin_growth_or_payout),
@@ -172,20 +194,34 @@ def ingest_amfi_payload(
             for identifier_type, identifier_value in identifiers:
                 if not identifier_value:
                     continue
-                existing_identifier = db.scalar(
+                active_same = db.scalar(
                     select(SchemeIdentifier).where(
                         SchemeIdentifier.scheme_id == scheme.id,
                         SchemeIdentifier.identifier_type == identifier_type,
                         SchemeIdentifier.identifier_value == identifier_value,
+                        SchemeIdentifier.valid_to.is_(None),
                     )
                 )
-                if existing_identifier is None:
-                    db.add(SchemeIdentifier(
-                        scheme_id=scheme.id,
-                        identifier_type=identifier_type,
-                        identifier_value=identifier_value,
-                        valid_from=row.nav_date,
-                    ))
+                if active_same is not None:
+                    continue
+
+                active_others = db.scalars(
+                    select(SchemeIdentifier).where(
+                        SchemeIdentifier.scheme_id == scheme.id,
+                        SchemeIdentifier.identifier_type == identifier_type,
+                        SchemeIdentifier.valid_to.is_(None),
+                        SchemeIdentifier.identifier_value != identifier_value,
+                    )
+                ).all()
+                for previous_identifier in active_others:
+                    previous_identifier.valid_to = row.nav_date - timedelta(days=1)
+
+                db.add(SchemeIdentifier(
+                    scheme_id=scheme.id,
+                    identifier_type=identifier_type,
+                    identifier_value=identifier_value,
+                    valid_from=row.nav_date,
+                ))
 
             observation = db.scalar(
                 select(NavObservation).where(
