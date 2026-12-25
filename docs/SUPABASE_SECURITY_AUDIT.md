@@ -46,3 +46,8 @@ This finding is not a confirmed public data disclosure. The inspected tables wer
 ## Change gate
 
 Production grants, policies, schema migrations and Auth configuration must be reviewed and explicitly approved before applying to production. Production MF/SIF ingestion remains separately paused. The public catalogue continues to be served by FastAPI.
+
+
+### Function EXECUTE privilege nuance
+
+PostgreSQL grants EXECUTE on new functions to the pseudo-role `PUBLIC` by default. Revoking only from `anon` and `authenticated` does not remove inherited PUBLIC execution. Migration 0008 therefore revokes PUBLIC execution on existing public-schema functions and changes the global default for functions created by the application migration owner `postgres`. Future application RPCs must receive explicit reviewed grants. The global function defaults for Supabase-managed `supabase_admin` are intentionally not changed because that role may create platform-managed functions outside `public`; any new function it creates in `public` requires separate review.
