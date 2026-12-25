@@ -28,7 +28,7 @@
 - Team: `fundscopepro` (Hobby); project: `fundscope-pro`; linked repository: `fundscopePro/fundscope-pro`.
 - Production alias: `https://fundscope-pro.vercel.app` (verified). Current production deployment: `0faacb03906d6b40f18a4a365129e6dd54023d93` (`0faacb0`, `main`).
 - Latest inspected preview: `97da0908a50a80910b684f371a54e992240fa6e4` (`feat/nav-history-visualization`). It is not the latest main commit and must not be described as production.
-- Current main head: `4cc96f5369bb35139a0104e1ca4f14198018dcf6`; no deployment was found for this SHA at inspection time.
+- Current main head: `83268ed885f2a5f76c12a63df41f02766f6f8d25`; no deployment was found for this SHA at inspection time.
 - Build/deployment attempts are rate-limited by the Hobby daily deployment cap. Wait for reset; do not upgrade or retry repeatedly without owner approval.
 - Frontend bundle points to `https://fundscope-pro-api.onrender.com`. Render deployment and database migration gates remain separate and unresolved.
 
@@ -37,7 +37,7 @@
 - `anon` and `authenticated` currently have broad table grants (including TRUNCATE), and default privileges for `postgres` and `supabase_admin` grant broad table/sequence/function privileges to those roles. RLS blocks row-level access when no policies exist, but does not govern TRUNCATE. This is a least-privilege hardening gap, not evidence of a confirmed public data disclosure.
 - The frontend currently calls FastAPI, not the Supabase Data API. Before adding portfolios, watchlists, or advisor-client data, review and narrow these grants/default privileges, retain RLS, add ownership policies and two-user policy tests. No production security settings were changed. See `docs/SUPABASE_SECURITY_AUDIT.md`.
 
-## Proposed PostgreSQL privilege hardening (migration 0008)
-- Code branch adds PostgreSQL-only migration `0008_restrict_public_schema_access`: enable RLS on all current application tables; revoke table, sequence and function privileges from `anon` and `authenticated`; and remove broad default privileges for `postgres` and optional `supabase_admin` object creation.
-- SQLite migrations deliberately skip PostgreSQL privilege statements. A dedicated PostgreSQL 17 CI job is being added to verify the migration against Supabase-like roles, including future table/sequence creation.
-- This migration is not applied to production. Production schema changes remain gated on explicit approval. Public catalogue reads continue through FastAPI, not direct Supabase Data API access.
+## PostgreSQL privilege hardening in code (migration 0008)
+- Migration file `backend/migrations/versions/0008_restrict_public_schema_access.py` (Alembic revision `0008_public_schema_acl`) is merged in PR #72, commit `83268ed`. It enables RLS on all current application tables; revokes table, sequence and function privileges from `anon` and `authenticated`; and removes broad default privileges for `postgres` and optional `supabase_admin` object creation.
+- Dedicated PostgreSQL 17 CI provisions Supabase-like roles with broad grants, runs the complete migration chain and verifies existing and future table/sequence privileges. Backend, frontend, backend-container and PostgreSQL security CI all passed for PR #72.
+- The migration is code-complete but has NOT been applied to production. The production DB remains at `0003_data_quality_checks`; applying `0004–0008` still requires explicit approval. Public catalogue reads continue through FastAPI, not direct Supabase Data API access.
