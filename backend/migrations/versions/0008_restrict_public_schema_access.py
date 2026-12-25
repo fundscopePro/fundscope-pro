@@ -74,7 +74,9 @@ def upgrade():
     )
 
     # supabase_admin exists on Supabase-managed projects but not on every
-    # PostgreSQL installation, so keep the migration portable.
+    # PostgreSQL installation. Its schema-scoped client grants are removed,
+    # but its global PUBLIC function defaults are intentionally not changed:
+    # that role is Supabase-managed and may create functions outside public.
     op.execute(
         """
         DO $$
@@ -83,7 +85,6 @@ def upgrade():
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
                 EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC';
             END IF;
         END
         $$
