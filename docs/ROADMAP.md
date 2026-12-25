@@ -22,7 +22,9 @@
 
 ## Delivery phases and acceptance gates
 
-### Phase 0 — Product charter and UX blueprint (current)
+### Phase 0 — Product charter and UX blueprint (approved baseline)
+
+Status: the product owner approved the current charter and UX blueprint for implementation. The blueprint remains changeable through reviewed product decisions. This approval does not authorize ingestion, paid data use or regulated services.
 Deliverables:
 - Locked product charter and audience/access model.
 - Sitemap, navigation, responsive design system and premium visual direction.
@@ -33,7 +35,12 @@ Acceptance:
 - Product scope, public/private boundaries and page specifications reviewed and approved.
 - No production ingestion during this phase.
 
-### Phase 1 — Data foundation and controlled MF validation
+### Phase 1 — Data foundation and controlled MF validation (current)
+
+Status: automated safety coverage for parser compatibility, MF/SIF separation, idempotency, duplicate rejection, India-local future-date validation, archive integrity, archive-outage auditability and mid-transaction rollback is implemented and passing CI. These tests use controlled fixtures and do not establish live production feed correctness.
+
+Remaining gate: inspect the manual production ingestion workflow and confirm operational safeguards, then obtain a separate explicit user authorization before any first MF production ingestion. No production feed fetch or financial database write has been performed.
+
 Deliverables:
 - Review ingestion transaction boundaries, archive-before-write guarantee, idempotency, duplicate behavior and rollback.
 - Validate official AMFI feed parser against current and legacy formats.
