@@ -95,6 +95,7 @@ def fund_api():
                 source_url="https://portal.amfiindia.com/spages/NAVAll.txt",
                 retrieved_at=datetime(2026, 12, 18, 13, 0, tzinfo=timezone.utc),
                 raw_value="12.3456",
+                raw_payload_ref=archive.storage_key,
                 parser_version="test",
                 quality_state="unverified",
                 quality_reason="Independent reconciliation has not been performed.",
@@ -161,6 +162,9 @@ def test_nav_history_returns_source_and_quality_provenance(fund_api):
     assert payload["items"][0]["nav"] == "12.345600"
     assert payload["items"][0]["quality_state"] == "unverified"
     assert payload["items"][0]["source_url"].startswith("https://portal.amfiindia.com/")
+    assert payload["items"][0]["source_archive"]["sha256"] == "a" * 64
+    assert payload["items"][0]["source_archive"]["byte_size"] == 100
+    assert "storage_key" not in payload["items"][0]["source_archive"]
 
 
 def test_transparency_endpoint_never_promotes_unverified_nav_to_verified(fund_api):
