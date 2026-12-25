@@ -7,6 +7,14 @@
 - No synthetic/sample financial values presented as real.
 - Private user information, portfolios and advisor-client relationships are authenticated and access-controlled.
 
+## Current implementation status
+- Implemented in main: AMFI MF/SIF parser and archive-first ingestion foundation, immutable raw archive metadata, effective-dated scheme identifiers and metadata snapshots, linked ingestion quality checks, and rollback/idempotency safeguards.
+- Implemented in main: public read-only APIs for scheme search, scheme profiles, NAV history, source register and aggregate data transparency.
+- Implemented in main: MF/SIF catalogue, metadata screener, exact-date raw NAV comparison and Data Transparency UI.
+- Not yet implemented: verified total-return analytics, benchmark/TRI mapping, portfolio/watchlist persistence, user authentication/RLS, advisor-client workspaces, licensed holdings/AUM/TER data, and production launch controls.
+- Merging code does not mean it is deployed. Render automatic deployment is disabled; production schema is not verified beyond revision `0003_data_quality_checks`.
+- Production ingestion remains paused and requires separate explicit authorization.
+
 ## System flow
 Official/licensed providers -> provider adapters -> immutable private raw archive -> parsing and canonicalisation -> quality checks and reconciliation -> PostgreSQL -> versioned analytics -> FastAPI -> React web application.
 
