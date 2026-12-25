@@ -80,3 +80,30 @@ def test_unknown_provider_is_rejected():
             assert "Unknown provider_code" in str(exc)
         else:
             raise AssertionError("Unknown provider must be rejected")
+
+
+
+def test_freshness_uses_india_calendar_date_before_utc_midnight():
+    with make_session() as db:
+        seed_nav(db, effective_date=date(2026, 12, 25))
+        # 00:30 IST on Dec 25, while UTC is still Dec 24.
+        summary = run_nav_quality_checks(
+            db, provider_code="AMFI_MF",
+            checked_at=datetime(2026, 12, 24, 19, 0, tzinfo=timezone.utc),
+        )
+        assert summary.passed == 3
+        assert summary.failed == 0
+
+
+def test_freshness_fails_for_future_dated_nav_in_india_calendar():
+    with make_session() as db:
+        seed_nav(db, effective_date=date(2026, 12, 26))
+        # 23:59 IST on Dec 25.
+        summary = run_nav_quality_checks(
+            db, provider_code="AMFI_MF",
+            checked_at=datetime(2026, 12, 25, 18, 29, tzinfo=timezone.utc),
+        )
+        assert summary.failed == 1
+        failed = db.scalar(select(DataQualityCheck).where(DataQualityCheck.status == "failed"))
+        assert failed.check_type == "latest_nav_freshness"
+        assert "future-dated" in failed.message
