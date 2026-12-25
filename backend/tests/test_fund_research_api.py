@@ -124,6 +124,24 @@ def test_search_schemes_supports_filters_and_bounded_pagination(fund_api):
     assert payload["items"][0]["category"] == "Equity - Large Cap"
 
 
+def test_search_schemes_matches_effective_dated_identifier(fund_api):
+    client, scheme_id = fund_api
+    response = client.get("/api/v1/schemes/search", params={"q": "INF000A01000"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == scheme_id
+
+
+def test_search_schemes_matches_provider_scheme_code(fund_api):
+    client, scheme_id = fund_api
+    response = client.get("/api/v1/schemes/search", params={"q": "100001"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == scheme_id
+
+
 def test_scheme_detail_returns_source_identifiers_and_metadata_history(fund_api):
     client, scheme_id = fund_api
     response = client.get(f"/api/v1/schemes/{scheme_id}")
