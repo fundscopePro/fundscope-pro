@@ -25,7 +25,7 @@ Open Ended Schemes(Equity Scheme - Large Cap Fund)
 
 
 def test_keeps_legacy_six_column_compatibility():
-    rows = parse_amfi_nav("AMC\\n100;-;-;Legacy Growth Fund;12.3400;21-May-2026\\n")
+    rows = parse_amfi_nav("AMC\n100;-;-;Legacy Growth Fund;12.3400;21-May-2026\n")
     assert len(rows) == 1
     assert rows[0].plan is None
     assert rows[0].option is None
@@ -42,7 +42,7 @@ def test_keeps_legacy_six_column_compatibility():
 ])
 def test_rejects_malformed_recognized_scheme_rows(row, message):
     with pytest.raises(ValueError, match=message):
-        parse_amfi_nav("AMC\\n" + row + "\\n")
+        parse_amfi_nav("AMC\n" + row + "\n")
 
 
 def test_does_not_accept_partial_feed_when_a_recognized_row_is_malformed():
@@ -55,7 +55,7 @@ def test_does_not_accept_partial_feed_when_a_recognized_row_is_malformed():
 
 
 def test_ignores_non_scheme_lines():
-    assert parse_amfi_nav("Scheme Code;NAV\\nnot-a-row\\n") == []
+    assert parse_amfi_nav("Scheme Code;NAV\nnot-a-row\n") == []
 
 
 def test_parses_sif_identifier_only_in_sif_mode():
