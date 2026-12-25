@@ -40,3 +40,10 @@ This finding is not a confirmed public data disclosure. The inspected tables wer
 ## Change gate
 
 This audit is documentation only. Production privilege changes, RLS policies, schema migrations and Auth configuration require a reviewed implementation and explicit production-change approval. Production MF/SIF ingestion remains separately paused.
+
+## Proposed hardening implementation
+
+- Migration `0008_restrict_public_schema_access` is being added to the codebase to enable RLS on the current application tables and revoke all table, sequence, and function privileges from `anon` and `authenticated`.
+- The migration removes matching default privileges for objects created by `postgres` and conditionally for `supabase_admin`, preventing new public tables/sequences/functions from inheriting broad client grants.
+- A dedicated PostgreSQL 17 CI job provisions Supabase-like roles with intentionally broad grants, runs the complete migration chain, and tests existing objects and future objects created by both owner roles.
+- This is a proposed code change only. It has not been applied to production; production migration approval remains required. The public catalogue continues to be served by FastAPI.
