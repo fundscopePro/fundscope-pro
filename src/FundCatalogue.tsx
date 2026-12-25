@@ -85,6 +85,46 @@ function TrustState({ state }: { state: string }) {
   return <span className={`trust-state trust-${state}`}>{label}</span>;
 }
 
+function NavHistoryChart({ points }: { points: NavPoint[] }) {
+  const ordered = points
+    .filter((point) => Number.isFinite(Number(point.nav)) && Number(point.nav) > 0)
+    .slice()
+    .reverse();
+  if (ordered.length < 2) {
+    return <div className="nav-chart-empty">A NAV trend appears after at least two valid dated observations are available.</div>;
+  }
+
+  const values = ordered.map((point) => Number(point.nav));
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const range = maximum - minimum || maximum || 1;
+  const width = 800;
+  const height = 150;
+  const coordinates = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * width;
+    const y = height - (((value - minimum) / range) * (height - 18)) - 9;
+    return { x, y };
+  });
+  const polyline = coordinates.map((point) => `${point.x},${point.y}`).join(" ");
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  const formatNav = (value: number) => value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+  return (
+    <section className="nav-history-chart">
+      <div className="nav-chart-heading"><div><span className="eyebrow">OBSERVED NAV LEVEL</span><h4>Historical NAV trend</h4></div><span className="muted-meta">NOT TOTAL RETURN</span></div>
+      <div className="nav-chart-metrics"><div><small>EARLIEST</small><strong>{formatNav(values[0])}</strong><span>{first.effective_date}</span></div><div><small>LOWEST / HIGHEST</small><strong>{formatNav(minimum)} / {formatNav(maximum)}</strong><span>{ordered.length} observations plotted</span></div><div><small>LATEST</small><strong>{formatNav(values[values.length - 1])}</strong><span>{last.effective_date}</span></div></div>
+      <svg className="nav-history-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Historical NAV level from ${first.effective_date} to ${last.effective_date}; this is not a total-return chart.`} preserveAspectRatio="none">
+        {[0.25, 0.5, 0.75].map((fraction) => <line key={fraction} x1="0" x2={width} y1={height * fraction} y2={height * fraction} className="nav-chart-gridline"/>)}
+        <polyline points={polyline} className="nav-chart-line" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+        <circle cx={coordinates[coordinates.length - 1].x} cy={coordinates[coordinates.length - 1].y} r="4" className="nav-chart-last-point"/>
+      </svg>
+      <div className="nav-chart-dates"><span>{first.effective_date}</span><span>{last.effective_date}</span></div>
+      <p>Displays reported NAV levels only. NAV changes do not equal investor total returns when distributions or other adjustments apply. Each observation's quality state and source archive remain listed below.</p>
+    </section>
+  );
+}
+
 export function FundCatalogue({ fundType, enableFilters = false, initialQuery = "" }: { fundType?: FundType; enableFilters?: boolean; initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
   const [filterFundType, setFilterFundType] = useState<FundType | "">("");
@@ -203,6 +243,7 @@ export function FundCatalogue({ fundType, enableFilters = false, initialQuery = 
                 <div className="identifier-row"><div><strong>Retrieved</strong><small>Source capture time</small></div><span>{formatTimestamp(transparency?.nav.latest_retrieved_at || null)}</span></div>
               </section>
             </div>
+            <NavHistoryChart points={nav}/>
             <section className="data-panel nav-history-panel">
               <div className="data-panel-heading"><div><span className="eyebrow">HISTORICAL OBSERVATIONS</span><h3>NAV history</h3></div><span className="muted-meta">{nav.length} latest records</span></div>
               {nav.length ? (
