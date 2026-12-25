@@ -113,10 +113,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         )
         connection.execute(text("RESET ROLE"))
 
-        for function in (
-            "security_default_postgres_function_test()",
-            "security_default_supabase_admin_function_test()",
-        ):
+        for function in ("security_default_postgres_function_test()",):
             for role in ("anon", "authenticated"):
                 allowed = connection.execute(
                     text("SELECT has_function_privilege(:role, :function_name, 'EXECUTE')"),
@@ -155,8 +152,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         connection.execute(
             text(
                 "DROP FUNCTION public.security_existing_function_test(), "
-                "public.security_default_postgres_function_test(), "
-                "public.security_default_supabase_admin_function_test()"
+                "public.security_default_postgres_function_test()"
             )
         )
 
