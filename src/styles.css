@@ -270,3 +270,6 @@
 @media(max-width:900px){.overview-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-detail-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.overview-source-row{align-items:flex-start;flex-direction:column}.overview-source-status{align-self:flex-start}}
 
+.archive-digest{display:inline-flex;flex-direction:column;gap:3px;color:#a8cbbb;font:8px var(--mono);white-space:nowrap}
+.archive-digest small{color:#8194a7;font:7px var(--mono)}
+
