@@ -114,7 +114,7 @@ export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: 
         if (reason instanceof Error && reason.name === "AbortError") return;
         setError(reason instanceof Error ? reason.message : "Unable to load fund catalogue.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [fundType, query, category, plan, option, page]);
 
@@ -142,7 +142,7 @@ export function FundCatalogue({ fundType, enableFilters = false }: { fundType?: 
         if (reason instanceof Error && reason.name === "AbortError") return;
         setDetailError(reason instanceof Error ? reason.message : "Unable to load scheme research.");
       })
-      .finally(() => setDetailLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
     return () => controller.abort();
   }, [selectedId]);
 
