@@ -36,3 +36,8 @@
 - Read-only inspection confirmed all eight current public application tables have RLS enabled and no policies; all eight were empty at inspection time. The Supabase Security Advisor reports eight informational `rls_enabled_no_policy` findings.
 - `anon` and `authenticated` currently have broad table grants (including TRUNCATE), and default privileges for `postgres` and `supabase_admin` grant broad table/sequence/function privileges to those roles. RLS blocks row-level access when no policies exist, but does not govern TRUNCATE. This is a least-privilege hardening gap, not evidence of a confirmed public data disclosure.
 - The frontend currently calls FastAPI, not the Supabase Data API. Before adding portfolios, watchlists, or advisor-client data, review and narrow these grants/default privileges, retain RLS, add ownership policies and two-user policy tests. No production security settings were changed. See `docs/SUPABASE_SECURITY_AUDIT.md`.
+
+## Proposed PostgreSQL privilege hardening (migration 0008)
+- Code branch adds PostgreSQL-only migration `0008_restrict_public_schema_access`: enable RLS on all current application tables; revoke table, sequence and function privileges from `anon` and `authenticated`; and remove broad default privileges for `postgres` and optional `supabase_admin` object creation.
+- SQLite migrations deliberately skip PostgreSQL privilege statements. A dedicated PostgreSQL 17 CI job is being added to verify the migration against Supabase-like roles, including future table/sequence creation.
+- This migration is not applied to production. Production schema changes remain gated on explicit approval. Public catalogue reads continue through FastAPI, not direct Supabase Data API access.
