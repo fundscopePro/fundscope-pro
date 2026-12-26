@@ -67,6 +67,26 @@ jobs:
               raise SystemExit("SUPABASE_URL must be the HTTPS Supabase project URL.")
           PY
 
+      - name: Verify the role ledger migration is applied
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          APP_ENV: production
+        run: |
+          alembic current
+          python - <<'PY'
+          from sqlalchemy import text
+          from app.db import engine
+
+          with engine.connect() as connection:
+              rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+
+          if rows != ["0011_scheme_metadata_hardening"]:
+              raise SystemExit(
+                  "Refusing bootstrap: expected 0011_scheme_metadata_hardening, "
+                  f"found {rows!r}."
+              )
+          PY
+
       - name: Grant the first platform administrator
         env:
           APP_ENV: production
