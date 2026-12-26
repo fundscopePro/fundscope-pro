@@ -19,7 +19,8 @@ type ReviewEvent = {
   occurred_at: string;
 };
 type CaseDetail = CaseSummary & { candidates: Candidate[]; events: ReviewEvent[] };
-type RoleSnapshot = { target_user_id: string; target_email: string | null; roles: string[]; events: ReviewEvent[] };
+type RoleAuditEvent = { id: number; role_code: string; event_type: string; actor_subject: string; reason: string; occurred_at: string };
+type RoleSnapshot = { target_user_id: string; target_email: string | null; roles: string[]; events: RoleAuditEvent[] };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\/$/, "");
 const isPending = (candidate: Candidate) =>
