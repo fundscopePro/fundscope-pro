@@ -7,6 +7,14 @@ on:
         description: "Type MIGRATE to apply pending Alembic migrations to production"
         required: true
         type: string
+      backup_confirm:
+        description: "Type BACKUP VERIFIED only after confirming a current recoverable backup/PITR point"
+        required: true
+        type: string
+      change_reason:
+        description: "Reason for this production schema change"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -17,9 +25,10 @@ concurrency:
 
 jobs:
   migrate:
-    if: ${{ inputs.confirm == 'MIGRATE' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm == 'MIGRATE' && inputs.backup_confirm == 'BACKUP VERIFIED' }}
+    environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -37,10 +46,11 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r requirements.txt
 
-      - name: Validate production database secret
+      - name: Validate production database secret and change reason
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           APP_ENV: production
+          CHANGE_REASON: ${{ inputs.change_reason }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::Repository secret PRODUCTION_DATABASE_URL is not configured."
@@ -50,12 +60,48 @@ jobs:
             postgresql://*|postgresql+psycopg://*) ;;
             *) echo "::error::PRODUCTION_DATABASE_URL must be a PostgreSQL URI."; exit 1 ;;
           esac
+          if [ "${#CHANGE_REASON}" -lt 20 ]; then
+            echo "::error::change_reason must contain at least 20 characters."
+            exit 1
+          fi
+          {
+            echo "## Production schema migration"
+            echo ""
+            echo "- Requested by: $GITHUB_ACTOR"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Change reason: $CHANGE_REASON"
+            echo "- Backup/PITR confirmation: BACKUP VERIFIED"
+            echo "- Requested target: 0011_scheme_metadata_hardening"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Show current migration revision
+      - name: Verify expected starting revision and migration head
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           APP_ENV: production
-        run: alembic current
+        run: |
+          echo "Current database revision:"
+          alembic current
+          echo "Repository migration head:"
+          alembic heads
+          python - <<'PY'
+          from sqlalchemy import text
+          from app.db import engine
+
+          with engine.connect() as connection:
+              rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+
+          if rows != ["0003_data_quality_checks"]:
+              raise SystemExit(
+                  "Refusing migration: expected exactly 0003_data_quality_checks, "
+                  f"found {rows!r}. Stop and reconcile database state."
+              )
+          PY
+          HEADS="$(alembic heads)"
+          echo "$HEADS"
+          if ! echo "$HEADS" | grep -q "0011_scheme_metadata_hardening"; then
+            echo "::error::Expected Alembic head 0011_scheme_metadata_hardening was not found."
+            exit 1
+          fi
 
       - name: Apply pending migrations
         env:
@@ -63,8 +109,23 @@ jobs:
           APP_ENV: production
         run: alembic upgrade head
 
-      - name: Verify migration revision
+      - name: Verify production migration head
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           APP_ENV: production
-        run: alembic current
+        run: |
+          alembic current
+          python - <<'PY'
+          from sqlalchemy import text
+          from app.db import engine
+
+          with engine.connect() as connection:
+              rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+
+          if rows != ["0011_scheme_metadata_hardening"]:
+              raise SystemExit(
+                  "Migration verification failed: expected 0011_scheme_metadata_hardening, "
+                  f"found {rows!r}."
+              )
+          print("Verified production database at 0011_scheme_metadata_hardening.")
+          PY
