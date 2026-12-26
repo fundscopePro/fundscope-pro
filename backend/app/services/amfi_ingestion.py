@@ -76,6 +76,7 @@ def _capture_nav_source_observation(
     db: Session,
     *,
     row,
+    scheme: FundScheme,
     provider: Provider,
     fund_type: str,
     archive,
@@ -92,10 +93,15 @@ def _capture_nav_source_observation(
         )
     )
     if existing is not None:
+        if existing.scheme_id != scheme.id:
+            raise ValueError(
+                "Archived AMFI row fingerprint is already linked to a different scheme; "
+                "refusing to mutate immutable source evidence."
+            )
         return existing, False
 
     candidate = NavSourceObservation(
-        scheme_id=None,  # assigned after the provider scheme has been resolved
+        scheme_id=scheme.id,
         provider_id=provider.id,
         provider_code=provider.code,
         dataset=fund_type,
@@ -112,7 +118,6 @@ def _capture_nav_source_observation(
         parser_version=PARSER_VERSION,
         validation_state="parsed",
     )
-    # Caller assigns scheme_id before the row is flushed.
     return candidate, True
 
 
@@ -458,6 +463,7 @@ def ingest_amfi_payload(
             candidate, is_new_candidate = _capture_nav_source_observation(
                 db,
                 row=row,
+                scheme=scheme,
                 provider=provider,
                 fund_type=fund_type,
                 archive=archive,
@@ -465,7 +471,6 @@ def ingest_amfi_payload(
                 source_url=source_url,
                 retrieved_at=retrieved_at or utc_now(),
             )
-            candidate.scheme_id = scheme.id
             if is_new_candidate:
                 db.add(candidate)
                 db.flush()
