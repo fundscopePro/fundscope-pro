@@ -22,6 +22,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         "nav_source_observations",
         "nav_reconciliation_cases",
         "nav_reconciliation_events",
+        "platform_role_events",
     )
     privileges = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN")
 
@@ -241,6 +242,43 @@ def test_nav_source_evidence_and_reconciliation_events_are_database_immutable():
         with engine.begin() as connection:
             connection.execute(
                 text("DELETE FROM nav_reconciliation_events WHERE id = :id"),
+                {"id": event_id},
+            )
+
+    engine.dispose()
+
+
+@pytest.mark.skipif(
+    not os.getenv("FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"),
+    reason="requires the dedicated PostgreSQL security CI database",
+)
+def test_platform_role_events_are_database_immutable():
+    from uuid import uuid4
+    from sqlalchemy.exc import DBAPIError
+
+    engine = create_engine(os.environ["FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"])
+    with engine.begin() as connection:
+        event_id = connection.execute(
+            text(
+                "INSERT INTO platform_role_events "
+                "(target_user_id, role_code, event_type, actor_type, actor_subject, reason) "
+                "VALUES (:user_id, 'data_steward', 'granted', 'service', "
+                "'security-test-service', 'security migration test') RETURNING id"
+            ),
+            {"user_id": str(uuid4())},
+        ).scalar_one()
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE platform_role_events SET event_type = 'revoked' WHERE id = :id"),
+                {"id": event_id},
+            )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM platform_role_events WHERE id = :id"),
                 {"id": event_id},
             )
 
