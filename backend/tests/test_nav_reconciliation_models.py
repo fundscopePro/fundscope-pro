@@ -156,7 +156,6 @@ def test_source_candidate_idempotency_is_scoped_to_archive_and_fingerprint():
         # The same row fingerprint in a distinct immutable archive is new evidence.
         db.add(NavSourceObservation(**values, raw_source_archive_id=archive_b.id))
         db.commit()
-        assert db.scalar(select(NavSourceObservation).count()) if False else True
         assert len(db.scalars(select(NavSourceObservation)).all()) == 2
 
     engine.dispose()
