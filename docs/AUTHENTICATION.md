@@ -4,7 +4,7 @@
 
 The current implementation adds email/password sign-up, sign-in, password reset, session persistence, sign-out, and a protected API identity check using the existing Supabase project.
 
-Public research pages remain public. This work does not yet create private portfolios, watchlists, advisor-client records, role assignments, or tenant data. Those features must not be released until their ownership and authorization policies are implemented and tested.
+Public research pages remain public. Email/password authentication is implemented. The server-owned platform role event ledger is being added as the authorization foundation; private portfolios, watchlists, advisor-client records and tenant data remain unavailable until object-level ownership and authorization policies are implemented and tested.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ Public research pages remain public. This work does not yet create private portf
 - The browser stores and refreshes the user's Supabase Auth session through the SDK.
 - Protected FastAPI routes use a Bearer token and verify it against the project's `/auth/v1/user` endpoint. The API uses the server-only `SUPABASE_SERVICE_ROLE_KEY` as the `apikey` header; the user's token remains in the Authorization header.
 - The API verifier makes a live Auth request for each protected request. This supports both symmetric and asymmetric project signing-key configurations without embedding or handling the JWT signing secret. A future optimization may use short-lived local JWKS verification if the project's asymmetric signing configuration is confirmed and token revocation behavior is addressed.
-- The current `/api/v1/auth/me` route returns only the verified user UUID and email. It does not return user metadata or assign roles.
+- The `/api/v1/auth/me` route returns the verified user UUID/email plus roles derived from the server-owned `platform_role_events` ledger. It never returns or trusts user-editable metadata as authorization.
 - User-editable `user_metadata` is never used for authorization. Platform roles and tenant membership must come from server-owned records and policies.
 - Anonymous Supabase sessions are rejected for account features.
 
@@ -65,7 +65,9 @@ The Site URL and redirect allow-list are security controls. Do not use a wildcar
 
 ## Remaining security work
 
-- Create server-owned user profile, role, and tenant-membership records.
+- The role event ledger supports `advisor`, `researcher`, `data_steward` and `platform_admin`; grant/revoke events are immutable and require a reason. There is deliberately no public role-grant endpoint. Role assignment must be performed only through a separately reviewed privileged administrative workflow.
+- Implement server-side route guards for privileged roles; use `require_platform_roles(...)` and keep object/tenant checks separate from platform-wide role checks.
+- Create tenant-membership and advisor-client relationship records before enabling advisor workspace APIs.
 - Implement object-level authorization for portfolio owners and advisor-client relationships.
 - Define least-privilege DB roles and RLS policies before any private user-data tables are exposed through Supabase Data API.
 - Add session revocation/session-age controls and MFA policy for privileged advisor/data-steward accounts.

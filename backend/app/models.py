@@ -1,8 +1,9 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from uuid import UUID
 from sqlalchemy import (
     Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
-    Text, UniqueConstraint, JSON
+    Text, UniqueConstraint, JSON, Uuid
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
@@ -249,6 +250,50 @@ class NavReconciliationEvent(Base):
     # Stable authenticated subject; deliberately not coupled to an unconfigured auth provider.
     actor_subject: Mapped[str] = mapped_column(String(200), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict | None] = mapped_column(JSON)
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), unique=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class PlatformRoleEvent(Base):
+    """Append-only server-owned role grant/revoke history."""
+
+    __tablename__ = "platform_role_events"
+    __table_args__ = (
+        Index(
+            "ix_platform_role_events_target_role_time",
+            "target_user_id", "role_code", "occurred_at", "id",
+        ),
+        CheckConstraint(
+            "role_code IN ('advisor', 'researcher', 'data_steward', 'platform_admin')",
+            name="ck_platform_role_events_role_code",
+        ),
+        CheckConstraint(
+            "event_type IN ('granted', 'revoked')",
+            name="ck_platform_role_events_event_type",
+        ),
+        CheckConstraint(
+            "actor_type IN ('system', 'service', 'user')",
+            name="ck_platform_role_events_actor_type",
+        ),
+        CheckConstraint(
+            "length(trim(actor_subject)) > 0",
+            name="ck_platform_role_events_actor_subject",
+        ),
+        CheckConstraint(
+            "length(trim(reason)) > 0",
+            name="ck_platform_role_events_reason",
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Kept as an immutable UUID rather than cascading to auth.users: role audit
+    # history must survive account deletion and Auth-provider lifecycle changes.
+    target_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    role_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
     details: Mapped[dict | None] = mapped_column(JSON)
     idempotency_key: Mapped[str | None] = mapped_column(String(160), unique=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

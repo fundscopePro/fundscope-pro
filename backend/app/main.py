@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import get_current_user
+from app.authorization import get_active_platform_roles
 from app.db import SessionLocal, engine, settings
 from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.archive_factory import build_raw_archive
@@ -76,7 +77,9 @@ def api_root() -> dict[str, str]:
 @app.get("/api/v1/auth/me", tags=["authentication"])
 def auth_me(current_user: dict = Depends(get_current_user)) -> dict:
     """Return the minimal identity verified by Supabase Auth for the current bearer token."""
-    return {"user": current_user}
+    with SessionLocal() as db:
+        roles = get_active_platform_roles(db, current_user["id"])
+    return {"user": current_user, "roles": roles}
 
 
 @app.get("/api/v1/sources", tags=["data"])
