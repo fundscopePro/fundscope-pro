@@ -212,6 +212,8 @@ def test_accept_updates_canonical_projection_without_marking_verified(db_session
 
     assert Decimal(canonical.nav) == Decimal("12.9999")
     assert canonical.source_observation_id == candidate_id
+    assert canonical.raw_payload_ref == "test/archive-2.txt"
+    assert canonical.raw_source_archive_id == db_session.get(NavSourceObservation, candidate_id).raw_source_archive_id
     assert canonical.quality_state == "unverified"
     assert "does not independently establish" in canonical.quality_reason
     assert case.status == "resolved"
@@ -243,6 +245,7 @@ def test_accept_requires_other_pending_candidates_to_be_resolved(db_session):
         review(db_session, case_id, candidate_id, "accept", key="review-request-0003")
 
     review(db_session, case_id, extra_id, "reject", key="review-request-0004")
+    assert db_session.get(NavObservation, canonical_id).quality_state == "discrepancy"
     result = review(db_session, case_id, candidate_id, "accept", key="review-request-0005")
     db_session.commit()
 
