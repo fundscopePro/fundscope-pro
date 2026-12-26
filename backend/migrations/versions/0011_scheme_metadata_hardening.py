@@ -41,6 +41,15 @@ def upgrade():
 
 
 def downgrade():
-    # Deliberately retain RLS, revoked client grants and immutability triggers.
-    # Re-exposing or mutating source-linked history is not a safe downgrade.
-    pass
+    # Retain RLS and revoked client grants. Remove only the triggers so the
+    # predecessor migration can safely remove their shared trigger function.
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute(
+            "DROP TRIGGER IF EXISTS trg_scheme_metadata_snapshots_no_truncate "
+            "ON public.scheme_metadata_snapshots"
+        )
+        op.execute(
+            "DROP TRIGGER IF EXISTS trg_scheme_metadata_snapshots_immutable "
+            "ON public.scheme_metadata_snapshots"
+        )
