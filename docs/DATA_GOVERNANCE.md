@@ -47,13 +47,14 @@ This document defines required controls; it is not evidence that every control i
 - NAV observations retain provider, source URL, effective date, retrieval timestamp, raw value, parser version and a quality state.
 - Scheme metadata and identifier changes are retained as effective-dated history.
 - Automated tests cover parser/feed validation, duplicate rejection, idempotency, archive failure, integrity mismatch and rollback after a mid-transaction failure.
-- PostgreSQL privilege-hardening migration 0008_public_schema_acl is present in main and PostgreSQL 17 CI-tested. It is not yet applied to production.
+- PostgreSQL privilege-hardening migration `0008_public_schema_acl` is merged and PostgreSQL 17 CI-tested, but not applied to production.
+- The NAV reconciliation schema foundation is proposed in migration `0009_nav_reconciliation_ledger`: immutable source candidates are keyed to exact archives, cases are scoped by scheme/date/dataset/currency, and decision events preserve actor subject and rationale. PostgreSQL RLS/client-role revokes and database triggers prevent client access and evidence/event UPDATE or DELETE. The migration is not applied to production.
 
 ### Outstanding controls — production ingestion remains blocked
 
 1. **Provider permissions register:** obtain and review the applicable AMFI terms and any AMC/exchange/vendor licences; record permitted storage, transformation, display, redistribution, retention and attribution. A public endpoint alone is not a licence determination.
 2. **Retention and deletion policy:** define retention periods for raw payloads, normalized observations, logs and backups; document legal holds, deletion approvals and backup expiry. No automated deletion job is authorized until this policy is approved.
-3. **Correction and reconciliation history:** implement append-only source observations and explicit reconciliation/correction events. Existing conflict handling is not yet a complete reviewer workflow or immutable correction ledger.
+3. **Correction and reconciliation workflow:** integrate the new evidence ledger with ingestion, deterministic discrepancy-case creation, authenticated reviewer APIs, object-level authorization, reviewer UI and explicit canonical-projection decisions. The schema alone does not enable ingestion writes or reviewer actions.
 4. **Verification semantics:** keep mechanically valid observations unverified until a documented independent-source or authoritative review process approves them. A primary publisher feed alone does not mean every platform quality gate has passed.
 5. **Operational controls:** define alerting, run ownership, retry limits, incident response, restore testing, migration rollback, access review and audit-log retention.
 6. **Display policy:** ensure every future financial value can expose its source, effective date, retrieved time, quality state and methodology; suppress stale, discrepant or unverified values where the relevant product policy requires it.
