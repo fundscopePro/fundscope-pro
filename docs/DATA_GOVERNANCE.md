@@ -47,19 +47,20 @@ This document defines required controls; it is not evidence that every control i
 - NAV observations retain provider, source URL, effective date, retrieval timestamp, raw value, parser version and a quality state.
 - Scheme metadata and identifier changes are retained as effective-dated history.
 - Automated tests cover parser/feed validation, duplicate rejection, idempotency, archive failure, integrity mismatch and rollback after a mid-transaction failure.
-- PostgreSQL privilege-hardening migration `0008_public_schema_acl` is merged and PostgreSQL 17 CI-tested, but not applied to production.
-- Migration `0009_nav_reconciliation_ledger` adds immutable source candidates keyed to exact archives, cases scoped by scheme/date/dataset/currency, and decision events preserving actor subject and rationale. PostgreSQL RLS/client-role revokes and database triggers prevent client access and evidence/event UPDATE or DELETE. It is merged and CI-tested, but not applied to production.
-- The AMFI ingestion implementation in the current feature branch captures each parsed NAV candidate after archive verification, links newly created canonical NAV rows to that evidence, and opens/reopens discrepancy cases with idempotent events when a conflicting candidate arrives. Replay does not duplicate source evidence or audit events. This application change is pending review/merge and does not authorize or perform production ingestion.
+- PostgreSQL privilege-hardening migration `0008_public_schema_acl`, NAV reconciliation ledger migration `0009_nav_reconciliation_ledger`, and platform role event migration `0010_platform_role_events` are merged and PostgreSQL 17 CI-tested, but none is applied to production.
+- Migration `0009` adds immutable source candidates keyed to exact archives, cases scoped by scheme/date/dataset/currency, and decision events preserving actor subject and rationale. AMFI ingestion now captures each parsed NAV candidate only after archive verification, links canonical NAV rows to exact evidence, and opens/reopens discrepancy cases with idempotent events. Replay does not duplicate evidence or audit events.
+- The Data Steward APIs and UI are implemented in code: authorized reviewers can inspect source provenance, accept/reject pending candidates with a rationale, and preserve immutable event history. Accepting a candidate updates the matching provider's canonical NAV projection but keeps its trust state `unverified` until independent validation/corroboration requirements are met.
+- Migration `0010` stores immutable platform role grant/revoke events. Platform-admin-only APIs and UI support role inspection and assignment; the first platform administrator is bootstrapped only by a separately confirmed manual production workflow. No role has yet been bootstrapped in production.
 
 ### Outstanding controls — production ingestion remains blocked
 
 1. **Provider permissions register:** obtain and review the applicable AMFI terms and any AMC/exchange/vendor licences; record permitted storage, transformation, display, redistribution, retention and attribution. A public endpoint alone is not a licence determination.
 2. **Retention and deletion policy:** define retention periods for raw payloads, normalized observations, logs and backups; document legal holds, deletion approvals and backup expiry. No automated deletion job is authorized until this policy is approved.
-3. **Correction and reconciliation workflow:** complete authenticated reviewer APIs, object-level authorization, reviewer UI and explicit canonical-projection decisions. Ingestion now captures immutable candidates and records discrepancy cases/events in code, but no reviewer can yet accept/reject a candidate or change the canonical projection through a governed workflow.
+3. **Production reconciliation activation:** after the approved migrations and backend release, bootstrap the first platform administrator, assign a data-steward role, and test accept/reject, idempotency, audit history and canonical projection behavior against an explicitly approved controlled dataset. The application workflow is implemented but not deployed or activated in production.
 4. **Verification semantics:** keep mechanically valid observations unverified until a documented independent-source or authoritative review process approves them. A primary publisher feed alone does not mean every platform quality gate has passed.
 5. **Operational controls:** define alerting, run ownership, retry limits, incident response, restore testing, migration rollback, access review and audit-log retention.
 6. **Display policy:** ensure every future financial value can expose its source, effective date, retrieved time, quality state and methodology; suppress stale, discrepant or unverified values where the relevant product policy requires it.
-7. **Security and privacy:** complete role-based access, least-privilege service credentials, private object access, user-data retention and audit trails before portfolio or advisor-client features are released. Public catalogue access must never expose private user or client records.
+7. **Security and privacy:** complete tenant/object-level authorization, least-privilege service credentials, private object access, user-data retention and audit trails before portfolio or advisor-client features are released. Public catalogue access must never expose private user or client records.
 
 ### Release rule
 
@@ -86,3 +87,12 @@ No production MF or SIF ingestion, scheduled ingestion, public financial-data di
 
 
 - Platform administrators can inspect a verified account's current role set and latest 100 role-audit events through a protected read endpoint. The frontend administration panel is visible only to a server-assigned platform administrator.
+
+
+### Production state verified 2026-12-26
+
+- The production Supabase database remains at Alembic revision `0003_data_quality_checks`; migrations `0004–0010` are present in main and CI-tested but have not been applied.
+- The Render API remains on older deployment commit `445ab164` with `autoDeploy=false`; the current auth, role and reconciliation APIs are not live.
+- The Vercel production frontend is at commit `65944c3` and includes the Data Steward workspace shell. It cannot perform privileged API actions until the backend and schema are updated.
+- Vercel project public Supabase URL and publishable key are configured for Production, Preview and Development. Supabase Auth Site URL/redirect configuration and custom SMTP delivery still require dashboard verification.
+- No production role has been bootstrapped, and no production MF/SIF NAV ingestion has been performed or authorized.
