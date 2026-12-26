@@ -16,6 +16,8 @@ type AuthContextValue = {
   configured: boolean;
   recovery: boolean;
   authError: string;
+  roles: string[];
+  backendStatus: "idle" | "checking" | "verified" | "unavailable" | "rejected";
   signOut: () => Promise<void>;
   finishRecovery: () => void;
 };
@@ -28,6 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [recovery, setRecovery] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [roles, setRoles] = useState<string[]>([]);
+  const [backendStatus, setBackendStatus] = useState<
+    "idle" | "checking" | "verified" | "unavailable" | "rejected"
+  >("idle");
 
   useEffect(() => {
     if (!supabase) {
@@ -65,6 +71,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    const accessToken = session?.access_token;
+    if (!user?.id || !accessToken) {
+      setRoles([]);
+      setBackendStatus("idle");
+      return;
+    }
+
+    const controller = new AbortController();
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\\/$/, "");
+    setBackendStatus("checking");
+    fetch(`${apiBase}/api/v1/auth/me`, {
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }).then(async (response) => {
+      if (response.status === 401 || response.status === 403) {
+        setRoles([]);
+        setBackendStatus("rejected");
+        return;
+      }
+      if (!response.ok) throw new Error("The Fundscope API could not verify this session.");
+      const payload = await response.json();
+      const allowedRoles = ["advisor", "researcher", "data_steward", "platform_admin"];
+      const serverRoles = Array.isArray(payload?.roles)
+        ? payload.roles.filter((role: unknown): role is string =>
+            typeof role === "string" && allowedRoles.includes(role),
+          )
+        : [];
+      setRoles([...new Set(serverRoles)].sort());
+      setBackendStatus("verified");
+    }).catch((reason: unknown) => {
+      if (reason instanceof Error && reason.name === "AbortError") return;
+      setRoles([]);
+      setBackendStatus("unavailable");
+    });
+
+    return () => controller.abort();
+  }, [user?.id, session?.access_token]);
+
   const value = useMemo<AuthContextValue>(() => ({
     user,
     session,
@@ -72,13 +120,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     configured: isSupabaseAuthConfigured,
     recovery,
     authError,
+    roles,
+    backendStatus,
     signOut: async () => {
       if (!supabase) throw new Error("Authentication is not configured.");
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
     },
     finishRecovery: () => setRecovery(false),
-  }), [user, session, loading, recovery, authError]);
+  }), [user, session, loading, recovery, authError, roles, backendStatus]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
