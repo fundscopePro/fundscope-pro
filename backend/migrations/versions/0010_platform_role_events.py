@@ -68,6 +68,13 @@ def upgrade():
             FOR EACH ROW EXECUTE FUNCTION public.reject_nav_evidence_mutation()
             """
         )
+        op.execute(
+            """
+            CREATE TRIGGER trg_platform_role_events_no_truncate
+            BEFORE TRUNCATE ON public.platform_role_events
+            FOR EACH STATEMENT EXECUTE FUNCTION public.reject_nav_evidence_mutation()
+            """
+        )
 
 
 def downgrade():
@@ -82,6 +89,10 @@ def downgrade():
         )
 
     if bind.dialect.name == "postgresql":
+        op.execute(
+            "DROP TRIGGER IF EXISTS trg_platform_role_events_no_truncate "
+            "ON public.platform_role_events"
+        )
         op.execute(
             "DROP TRIGGER IF EXISTS trg_platform_role_events_immutable "
             "ON public.platform_role_events"
