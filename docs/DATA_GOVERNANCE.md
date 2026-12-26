@@ -33,3 +33,32 @@ Retain conflicting observations, label the discrepancy and use documented preced
 - Subsequent feed presence or metadata refresh must not silently reactivate a scheme that was explicitly marked inactive.
 - Reactivation requires a separate, auditable lifecycle reconciliation based on authoritative evidence; historical feed replay must not change lifecycle state.
 - Feed absence alone must not be treated as proof of discontinuation.
+
+## Implementation status and production gate
+
+This document defines required controls; it is not evidence that every control is implemented or that a provider licence has been obtained.
+
+### Implemented in the current NAV foundation
+
+- Raw provider payloads are archived before parsing and financial writes.
+- Archive hash and byte size are independently checked against the exact source bytes.
+- Ingestion runs link to their archived payload metadata; NAV observations link directly to the archive metadata row.
+- Failed archive attempts remain auditable.
+- NAV observations retain provider, source URL, effective date, retrieval timestamp, raw value, parser version and a quality state.
+- Scheme metadata and identifier changes are retained as effective-dated history.
+- Automated tests cover parser/feed validation, duplicate rejection, idempotency, archive failure, integrity mismatch and rollback after a mid-transaction failure.
+- PostgreSQL privilege-hardening migration 0008_public_schema_acl is present in main and PostgreSQL 17 CI-tested. It is not yet applied to production.
+
+### Outstanding controls — production ingestion remains blocked
+
+1. **Provider permissions register:** obtain and review the applicable AMFI terms and any AMC/exchange/vendor licences; record permitted storage, transformation, display, redistribution, retention and attribution. A public endpoint alone is not a licence determination.
+2. **Retention and deletion policy:** define retention periods for raw payloads, normalized observations, logs and backups; document legal holds, deletion approvals and backup expiry. No automated deletion job is authorized until this policy is approved.
+3. **Correction and reconciliation history:** implement append-only source observations and explicit reconciliation/correction events. Existing conflict handling is not yet a complete reviewer workflow or immutable correction ledger.
+4. **Verification semantics:** keep mechanically valid observations unverified until a documented independent-source or authoritative review process approves them. A primary publisher feed alone does not mean every platform quality gate has passed.
+5. **Operational controls:** define alerting, run ownership, retry limits, incident response, restore testing, migration rollback, access review and audit-log retention.
+6. **Display policy:** ensure every future financial value can expose its source, effective date, retrieved time, quality state and methodology; suppress stale, discrepant or unverified values where the relevant product policy requires it.
+7. **Security and privacy:** complete role-based access, least-privilege service credentials, private object access, user-data retention and audit trails before portfolio or advisor-client features are released. Public catalogue access must never expose private user or client records.
+
+### Release rule
+
+No production MF or SIF ingestion, scheduled ingestion, public financial-data display, or third-party data integration is authorized solely by passing CI or a connectivity preflight. Each requires the applicable source-permission review, operational acceptance, and explicit release approval. Production ingestion additionally requires a separate explicit user authorization for the specific dataset and run.
