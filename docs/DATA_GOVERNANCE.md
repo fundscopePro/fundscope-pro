@@ -69,7 +69,7 @@ No production MF or SIF ingestion, scheduled ingestion, public financial-data di
 
 ### Authenticated NAV review workflow
 
-- Migration `0010_platform_role_events` records server-owned role grants and revocations as immutable events; no public role-grant endpoint exists.
+- Migration `0010_platform_role_events` records server-owned role grants and revocations as immutable events; there is no unauthenticated or self-service role-grant endpoint. The administrative API requires an existing platform_admin.
 - Data-steward APIs list discrepancy cases, expose safe candidate provenance and audit history, and accept/reject pending candidates with a reviewer identity, reason and idempotency key.
 - Acceptance updates only the matching provider's canonical NAV projection and links it to the selected source observation. Rejection retains the current canonical value.
 - A case closes only after all pending discrepancy candidates have decisions. Accepting a candidate while other candidates remain pending is rejected.
