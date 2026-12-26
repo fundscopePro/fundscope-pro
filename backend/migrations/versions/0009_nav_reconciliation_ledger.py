@@ -46,6 +46,7 @@ def upgrade():
         sa.UniqueConstraint("raw_source_archive_id", "row_fingerprint", name="uq_nav_source_observation_archive_fingerprint"),
         sa.CheckConstraint("dataset IN ('mutual_fund', 'sif')", name="ck_nav_source_observation_dataset"),
         sa.CheckConstraint("nav > 0", name="ck_nav_source_observation_nav_positive"),
+        sa.CheckConstraint("length(row_fingerprint) = 64", name="ck_nav_source_observation_fingerprint_length"),
     )
     op.create_index("ix_nav_source_observation_scheme_date", "nav_source_observations", ["scheme_id", "effective_date"])
     op.create_index("ix_nav_source_observation_provider_date", "nav_source_observations", ["provider_id", "effective_date"])
@@ -94,6 +95,11 @@ def upgrade():
             name="ck_nav_reconciliation_event_type",
         ),
         sa.CheckConstraint("actor_type IN ('system', 'service', 'user')", name="ck_nav_reconciliation_event_actor_type"),
+        sa.CheckConstraint("length(trim(actor_subject)) > 0", name="ck_nav_reconciliation_event_actor_subject"),
+        sa.CheckConstraint(
+            "event_type IN ('case_closed', 'reopened') OR source_observation_id IS NOT NULL",
+            name="ck_nav_reconciliation_event_observation_required",
+        ),
         sa.CheckConstraint(
             "event_type IN ('candidate_added', 'marked_discrepant') OR (reason IS NOT NULL AND length(trim(reason)) > 0)",
             name="ck_nav_reconciliation_event_decision_reason",
@@ -178,10 +184,10 @@ def downgrade():
     op.drop_table("nav_reconciliation_events")
     op.drop_index("ix_nav_reconciliation_case_status_updated", table_name="nav_reconciliation_cases")
     op.drop_table("nav_reconciliation_cases")
-    op.drop_index("ix_nav_source_observation_provider_date", table_name="nav_source_observations")
-    op.drop_index("ix_nav_source_observation_scheme_date", table_name="nav_source_observations")
-    op.drop_table("nav_source_observations")
     op.drop_index("ix_nav_observations_source_observation_id", table_name="nav_observations")
     with op.batch_alter_table("nav_observations") as batch_op:
         batch_op.drop_constraint("fk_nav_observations_source_observation_id", type_="foreignkey")
         batch_op.drop_column("source_observation_id")
+    op.drop_index("ix_nav_source_observation_provider_date", table_name="nav_source_observations")
+    op.drop_index("ix_nav_source_observation_scheme_date", table_name="nav_source_observations")
+    op.drop_table("nav_source_observations")
