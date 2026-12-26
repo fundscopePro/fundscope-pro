@@ -50,14 +50,14 @@ def upgrade():
     op.create_index("ix_nav_source_observation_scheme_date", "nav_source_observations", ["scheme_id", "effective_date"])
     op.create_index("ix_nav_source_observation_provider_date", "nav_source_observations", ["provider_id", "effective_date"])
 
-    op.create_foreign_key(
-        "fk_nav_observations_source_observation_id",
-        "nav_observations",
-        "nav_source_observations",
-        ["source_observation_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
+    with op.batch_alter_table("nav_observations") as batch_op:
+        batch_op.create_foreign_key(
+            "fk_nav_observations_source_observation_id",
+            "nav_source_observations",
+            ["source_observation_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
 
     op.create_table(
         "nav_reconciliation_cases",
@@ -182,5 +182,6 @@ def downgrade():
     op.drop_index("ix_nav_source_observation_scheme_date", table_name="nav_source_observations")
     op.drop_table("nav_source_observations")
     op.drop_index("ix_nav_observations_source_observation_id", table_name="nav_observations")
-    op.drop_constraint("fk_nav_observations_source_observation_id", "nav_observations", type_="foreignkey")
-    op.drop_column("nav_observations", "source_observation_id")
+    with op.batch_alter_table("nav_observations") as batch_op:
+        batch_op.drop_constraint("fk_nav_observations_source_observation_id", type_="foreignkey")
+        batch_op.drop_column("source_observation_id")
