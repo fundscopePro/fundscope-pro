@@ -4,7 +4,7 @@
 
 The current implementation adds email/password sign-up, sign-in, password reset, session persistence, sign-out, and a protected API identity check using the existing Supabase project.
 
-Public research pages remain public. Email/password authentication is implemented. The server-owned platform role event ledger is being added as the authorization foundation; private portfolios, watchlists, advisor-client records and tenant data remain unavailable until object-level ownership and authorization policies are implemented and tested.
+Public research pages remain public. Email/password authentication is implemented. The server-owned platform role event ledger and protected data-steward review API are implemented in code; private portfolios, watchlists, advisor-client records and tenant data remain unavailable until object-level ownership and authorization policies are implemented and tested.
 
 ## Architecture
 
@@ -66,7 +66,7 @@ The Site URL and redirect allow-list are security controls. Do not use a wildcar
 ## Remaining security work
 
 - The role event ledger supports `advisor`, `researcher`, `data_steward` and `platform_admin`; grant/revoke events are immutable and require a reason. There is deliberately no public role-grant endpoint. Role assignment must be performed only through a separately reviewed privileged administrative workflow.
-- Implement server-side route guards for privileged roles; use `require_platform_roles(...)` and keep object/tenant checks separate from platform-wide role checks.
+- The reconciliation reviewer API is protected by a server-side any-of role guard for `data_steward` or `platform_admin`; every future private resource still needs separate object/tenant ownership checks.
 - Create tenant-membership and advisor-client relationship records before enabling advisor workspace APIs.
 - Implement object-level authorization for portfolio owners and advisor-client relationships.
 - Define least-privilege DB roles and RLS policies before any private user-data tables are exposed through Supabase Data API.
