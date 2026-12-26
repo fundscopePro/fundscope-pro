@@ -190,13 +190,6 @@ def review_nav_candidate(
     )
     db.flush()
 
-    if action == "reject" and canonical.quality_state == "discrepancy":
-        canonical.quality_state = "unverified"
-        canonical.quality_reason = (
-            "The conflicting candidate was rejected by an authorized data steward. "
-            "The retained canonical value remains unverified."
-        )
-
     refreshed_events = db.scalars(
         select(NavReconciliationEvent)
         .where(NavReconciliationEvent.case_id == case.id)
@@ -210,6 +203,12 @@ def review_nav_candidate(
     if not remaining:
         case.status = "resolved"
         case.resolved_at = utc_now()
+        if action == "reject" and canonical.quality_state == "discrepancy":
+            canonical.quality_state = "unverified"
+            canonical.quality_reason = (
+                "The conflicting candidate was rejected by an authorized data steward. "
+                "The retained canonical value remains unverified."
+            )
         db.add(
             NavReconciliationEvent(
                 case_id=case.id,
