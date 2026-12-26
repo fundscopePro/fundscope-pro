@@ -83,3 +83,6 @@ No production MF or SIF ingestion, scheduled ingestion, public financial-data di
 - Role changes require a meaningful reason and idempotency key; each change is an append-only event.
 - The last active platform administrator cannot be revoked. PostgreSQL role changes are serialized to protect this invariant.
 - Initial platform-admin bootstrap is a separate one-time, manually dispatched workflow protected by the GitHub `production` environment and exact confirmation. It is not run by CI or automatically.
+
+
+- Platform administrators can inspect a verified account's current role set and latest 100 role-audit events through a protected read endpoint. The frontend administration panel is visible only to a server-assigned platform administrator.

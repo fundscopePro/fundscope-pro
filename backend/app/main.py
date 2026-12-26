@@ -19,7 +19,9 @@ from app.models import (
     NavReconciliationEvent, NavSourceObservation, Provider, RawSourceArchive,
     SchemeIdentifier, SchemeMetadataSnapshot,
 )
-from app.services.platform_roles import PlatformRoleConflict, record_platform_role_change
+from app.services.platform_roles import (
+    PlatformRoleConflict, get_platform_role_history, record_platform_role_change,
+)
 from app.services.nav_reconciliation import (
     ReconciliationConflict, ReconciliationNotFound, review_nav_candidate,
 )
@@ -321,6 +323,31 @@ class PlatformRoleChange(BaseModel):
             raise ValueError("Provide a meaningful role-change reason of at least 10 characters.")
         return normalized
 
+
+
+
+
+@app.get("/api/v1/admin/platform-roles/{target_user_id}", tags=["platform-admin"])
+def get_platform_roles_for_user(
+    target_user_id: UUID,
+    administrator: dict = Depends(require_platform_roles("platform_admin")),
+) -> dict:
+    """Inspect a verified user's active roles and bounded assignment history."""
+    try:
+        target = get_supabase_user_for_role_assignment(str(target_user_id))
+    except SupabaseUserNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except SupabaseUserNotEligible as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except SupabaseAdminUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    with SessionLocal() as db:
+        try:
+            result = get_platform_role_history(db, target["id"])
+            return {**result, "target_email": target["email"]}
+        except PlatformRoleConflict as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
 
 @app.post("/api/v1/admin/platform-roles", tags=["platform-admin"])
 def change_platform_role(

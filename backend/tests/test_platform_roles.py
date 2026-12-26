@@ -10,6 +10,7 @@ from app.models import PlatformRoleEvent
 from app.services.platform_roles import (
     PlatformRoleConflict,
     count_active_platform_admins,
+    get_platform_role_history,
     record_platform_role_change,
 )
 
@@ -196,3 +197,16 @@ def test_revoked_actor_cannot_change_roles(db_session):
 
     with pytest.raises(PlatformRoleConflict):
         change(db_session, key="role-change-after-admin-revocation")
+
+
+def test_role_history_returns_active_roles_and_recent_events(db_session):
+    add_role(db_session, ADMIN_ID)
+    change(db_session)
+    db_session.commit()
+    history = get_platform_role_history(db_session, str(TARGET_ID))
+
+    assert history["target_user_id"] == str(TARGET_ID)
+    assert history["roles"] == ["researcher"]
+    assert len(history["events"]) == 1
+    assert history["events"][0]["event_type"] == "granted"
+    assert history["events"][0]["reason"] == "Approved after identity and access review."

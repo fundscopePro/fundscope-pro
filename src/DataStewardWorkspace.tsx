@@ -19,6 +19,8 @@ type ReviewEvent = {
   occurred_at: string;
 };
 type CaseDetail = CaseSummary & { candidates: Candidate[]; events: ReviewEvent[] };
+type RoleAuditEvent = { id: number; role_code: string; event_type: string; actor_subject: string; reason: string; occurred_at: string };
+type RoleSnapshot = { target_user_id: string; target_email: string | null; roles: string[]; events: RoleAuditEvent[] };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\/$/, "");
 const isPending = (candidate: Candidate) =>
@@ -45,6 +47,14 @@ export function DataStewardWorkspace() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [roleTargetId, setRoleTargetId] = useState("");
+  const [roleCode, setRoleCode] = useState<"advisor" | "researcher" | "data_steward" | "platform_admin">("data_steward");
+  const [roleAction, setRoleAction] = useState<"grant" | "revoke">("grant");
+  const [roleReason, setRoleReason] = useState("");
+  const [roleSnapshot, setRoleSnapshot] = useState<RoleSnapshot | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
+  const [roleError, setRoleError] = useState("");
+  const [roleNotice, setRoleNotice] = useState("");
 
   const headers = useMemo<Record<string, string>>(
     () => ({
@@ -144,6 +154,70 @@ export function DataStewardWorkspace() {
     }
   }
 
+
+
+
+  async function inspectRoleTarget() {
+    if (!token || !roles.includes("platform_admin")) return;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roleTargetId.trim())) {
+      setRoleError("Enter a valid Supabase Auth account UUID.");
+      return;
+    }
+    setRoleBusy(true);
+    setRoleError("");
+    setRoleNotice("");
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/v1/admin/platform-roles/${roleTargetId.trim()}`,
+        { headers },
+      );
+      if (!response.ok) throw new Error(await responseError(response));
+      setRoleSnapshot(await response.json());
+    } catch (cause) {
+      setRoleSnapshot(null);
+      setRoleError(cause instanceof Error ? cause.message : "Account roles could not be loaded.");
+    } finally {
+      setRoleBusy(false);
+    }
+  }
+
+  async function submitRoleChange() {
+    if (!token || !roles.includes("platform_admin") || !roleTargetId.trim()) return;
+    if (roleReason.trim().length < 10) {
+      setRoleError("Provide a meaningful role-change reason of at least 10 characters.");
+      return;
+    }
+    setRoleBusy(true);
+    setRoleError("");
+    setRoleNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/admin/platform-roles`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target_user_id: roleTargetId.trim(),
+          role_code: roleCode,
+          action: roleAction,
+          reason: roleReason.trim(),
+          idempotency_key: `ui-${crypto.randomUUID()}`,
+        }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const result = await response.json();
+      setRoleNotice(`Role ${result.action} event #${result.event_id} recorded. The target user must sign out and back in to refresh their role view.`);
+      setRoleReason("");
+      const detailResponse = await fetch(
+        `${API_BASE}/api/v1/admin/platform-roles/${roleTargetId.trim()}`,
+        { headers },
+      );
+      if (detailResponse.ok) setRoleSnapshot(await detailResponse.json());
+    } catch (cause) {
+      setRoleError(cause instanceof Error ? cause.message : "The role change could not be saved.");
+    } finally {
+      setRoleBusy(false);
+    }
+  }
+
   if (!token || !roles.some((role) => role === "data_steward" || role === "platform_admin")) {
     return <section className="steward-empty"><ShieldCheck size={28}/><h2>Data steward access required</h2><p>This workspace is available only to accounts with a server-assigned data steward or platform administrator role.</p></section>;
   }
@@ -161,6 +235,25 @@ export function DataStewardWorkspace() {
       </div>
       {error && <div className="steward-message steward-error"><AlertCircle size={15}/>{error}</div>}
       {notice && <div className="steward-message steward-success"><CheckCircle2 size={15}/>{notice}</div>}
+
+      {roles.includes("platform_admin") && <section className="steward-role-admin">
+        <div className="steward-section-heading"><div><span className="eyebrow">PRIVILEGED ACCESS CONTROL</span><strong>Platform role administration</strong></div><span>PLATFORM ADMIN ONLY</span></div>
+        <div className="steward-role-form">
+          <label>Target account UUID<input value={roleTargetId} onChange={(event) => setRoleTargetId(event.target.value)} placeholder="Paste the target account UUID from its Account page"/></label>
+          <button className="steward-icon-button steward-inspect-button" onClick={() => void inspectRoleTarget()} disabled={roleBusy || !roleTargetId.trim()}>{roleBusy ? "…" : "Inspect account"}</button>
+          <label>Role<select value={roleCode} onChange={(event) => setRoleCode(event.target.value as typeof roleCode)}><option value="advisor">Advisor</option><option value="researcher">Researcher</option><option value="data_steward">Data Steward</option><option value="platform_admin">Platform Admin</option></select></label>
+          <label>Action<select value={roleAction} onChange={(event) => setRoleAction(event.target.value as typeof roleAction)}><option value="grant">Grant role</option><option value="revoke">Revoke role</option></select></label>
+        </div>
+        <label className="steward-role-reason-label">Reason for this access change<textarea value={roleReason} onChange={(event) => setRoleReason(event.target.value)} rows={2} placeholder="Record the approval and business reason for this permission change…"/></label>
+        <div className="steward-role-actions"><span>Role changes are audited. The final platform administrator cannot be revoked.</span><button onClick={() => void submitRoleChange()} disabled={roleBusy || roleReason.trim().length < 10 || !roleTargetId.trim()}>{roleBusy ? "Saving…" : `${roleAction === "grant" ? "Grant" : "Revoke"} ${roleCode.replace(/_/g, " ")}`}</button></div>
+        {roleError && <div className="steward-message steward-error"><AlertCircle size={14}/>{roleError}</div>}
+        {roleNotice && <div className="steward-message steward-success"><CheckCircle2 size={14}/>{roleNotice}</div>}
+        {roleSnapshot && <div className="steward-role-snapshot">
+          <div><strong>{roleSnapshot.target_email || roleSnapshot.target_user_id}</strong><span>{roleSnapshot.roles.length ? roleSnapshot.roles.join(" · ").replace(/_/g, " ") : "No active platform roles"}</span></div>
+          <small>{roleSnapshot.events.length} recent role events</small>
+          {roleSnapshot.events.map((event) => <div className="steward-role-event" key={event.id}><strong>{event.role_code.replace(/_/g, " ")} · {event.event_type}</strong><span>{event.actor_subject} · {new Date(event.occurred_at).toLocaleString()}</span><p>{event.reason}</p></div>)}
+        </div>}
+      </section>}
       <div className="steward-layout">
         <aside className="steward-case-list">
           <div className="steward-section-heading"><div><span className="eyebrow">REVIEW QUEUE</span><strong>{cases.length} open cases</strong></div><button className="steward-icon-button" onClick={() => void loadCases()} disabled={loadingCases} aria-label="Refresh cases"><RefreshCw size={15} className={loadingCases ? "spin" : ""}/></button></div>

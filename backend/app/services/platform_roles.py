@@ -123,3 +123,34 @@ def record_platform_role_change(
         "action": action,
         "idempotent_replay": False,
     }
+
+
+def get_platform_role_history(db: Session, target_user_id: str) -> dict:
+    """Return active server-owned roles and a bounded append-only audit history."""
+    try:
+        target_id = UUID(str(target_user_id))
+    except (ValueError, TypeError, AttributeError):
+        raise PlatformRoleConflict("The target user identity is invalid.") from None
+
+    events = db.scalars(
+        select(PlatformRoleEvent)
+        .where(PlatformRoleEvent.target_user_id == target_id)
+        .order_by(PlatformRoleEvent.id.desc())
+        .limit(100)
+    ).all()
+    return {
+        "target_user_id": str(target_id),
+        "roles": get_active_platform_roles(db, target_id),
+        "events": [
+            {
+                "id": event.id,
+                "role_code": event.role_code,
+                "event_type": event.event_type,
+                "actor_type": event.actor_type,
+                "actor_subject": event.actor_subject,
+                "reason": event.reason,
+                "occurred_at": event.occurred_at.isoformat(),
+            }
+            for event in events
+        ],
+    }
