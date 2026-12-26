@@ -283,3 +283,31 @@ def test_platform_role_events_are_database_immutable():
             )
 
     engine.dispose()
+
+
+
+@pytest.mark.skipif(
+    not os.getenv("FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"),
+    reason="requires the dedicated PostgreSQL security CI database",
+)
+def test_platform_role_events_cannot_be_truncated():
+    from uuid import uuid4
+    from sqlalchemy.exc import DBAPIError
+
+    engine = create_engine(os.environ["FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"])
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO platform_role_events "
+                "(target_user_id, role_code, event_type, actor_type, actor_subject, reason) "
+                "VALUES (:user_id, 'researcher', 'granted', 'service', "
+                "'security-test-service', 'truncate protection test')"
+            ),
+            {"user_id": str(uuid4())},
+        )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE TABLE platform_role_events"))
+
+    engine.dispose()
