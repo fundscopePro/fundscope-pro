@@ -127,8 +127,8 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
           <div className="auth-status-row">
             {backendStatus === "verified" ? <CheckCircle2 size={16}/> : backendStatus === "checking" ? <ShieldCheck size={16}/> : <AlertCircle size={16}/>}
             <span>
-              {backendCheck === "verified" ? "Backend verified this access token with Supabase Auth."
-                : backendCheck === "checking" ? "Verifying account with the Fundscope API…"
+              {backendStatus === "verified" ? "Backend verified this access token with Supabase Auth."
+                : backendStatus === "checking" ? "Verifying account with the Fundscope API…"
                 : backendStatus === "rejected" ? "The API rejected this session. Sign in again or contact support."
                 : "The API identity check is unavailable. Private API features remain locked until verification succeeds."}
             </span>
@@ -136,7 +136,7 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
           {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
           {error && <div className="auth-message auth-error"><AlertCircle size={15}/>{error}</div>}
           {message && <div className="auth-message auth-success"><CheckCircle2 size={15}/>{message}</div>}
-          <div className="account-role-list"><strong>Server-assigned roles</strong><span>{roles.length ? roles.join(" · ").replaceAll("_", " ") : "No privileged roles assigned"}</span></div>
+          <div className="account-role-list"><strong>Server-assigned roles</strong><span>{roles.length ? roles.join(" · ").replace(/_/g, " ") : "No privileged roles assigned"}</span></div>
           <div className="auth-button-row">
             <button className="secondary-action" onClick={onBack}><ArrowLeft size={14}/> Back to research</button>
             <button className="auth-submit auth-signout" onClick={handleSignOut} disabled={busy}>{busy ? "Signing out…" : "Sign out"}</button>
