@@ -315,3 +315,6 @@
 .steward-empty{min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px;border:1px solid #263847;border-radius:8px;background:#0e1823;text-align:center;color:#78dabb}.steward-empty h2{margin:4px 0;color:#e2eaf0;font:700 18px var(--display)}.steward-empty p{max-width:440px;margin:0;color:#94a6b7;font-size:10px;line-height:1.7}
 @media(max-width:900px){.steward-layout{grid-template-columns:1fr}.steward-case-list{max-height:350px;overflow:auto}}
 @media(max-width:600px){.steward-intro{align-items:flex-start;flex-direction:column;padding:17px}.steward-candidate-metrics{grid-template-columns:1fr 1fr}.steward-candidate-metrics>div:last-child{grid-column:1/-1}.steward-provenance>div{grid-template-columns:15px 85px minmax(0,1fr)}.steward-decision-actions{flex-direction:column}.steward-decision-actions button{width:100%}.steward-detail-heading h3{font-size:15px}}
+
+
+.account-id-row{display:grid;gap:5px;margin-top:15px;padding:12px 14px;border:1px solid #293e4b;border-radius:6px;background:#0b1620}.account-id-row strong{color:#91a4b5;font:8px var(--mono);letter-spacing:1px;text-transform:uppercase}.account-id-row code{color:#d0dce5;font:9px var(--mono);overflow-wrap:anywhere;user-select:all}.account-id-row small{color:#788da0;font-size:9px;line-height:1.5}
