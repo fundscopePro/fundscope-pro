@@ -63,6 +63,11 @@ def record_platform_role_change(
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(741001, 1)"))
 
+    if "platform_admin" not in get_active_platform_roles(db, actor_id):
+        raise PlatformRoleConflict(
+            "The acting user no longer has the platform_admin role."
+        )
+
     event_key = _event_key(str(actor_id), idempotency_key)
     existing = db.scalar(
         select(PlatformRoleEvent).where(PlatformRoleEvent.idempotency_key == event_key)
