@@ -74,3 +74,22 @@ def require_platform_roles(*required_roles: str):
         return {**current_user, "roles": assigned_roles}
 
     return dependency
+
+
+def require_any_platform_role(*allowed_roles: str):
+    """FastAPI dependency requiring at least one server-assigned platform role."""
+    allowed = frozenset(allowed_roles)
+    if not allowed or not allowed.issubset(PLATFORM_ROLE_CODES):
+        raise ValueError("At least one valid platform role must be specified.")
+
+    def dependency(current_user: dict = Depends(get_current_user)) -> dict:
+        with SessionLocal() as db:
+            assigned_roles = get_active_platform_roles(db, current_user["id"])
+        if not allowed.intersection(assigned_roles):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account does not have the required platform permission.",
+            )
+        return {**current_user, "roles": assigned_roles}
+
+    return dependency

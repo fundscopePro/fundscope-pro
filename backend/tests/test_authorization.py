@@ -73,3 +73,24 @@ def test_role_guard_accepts_only_server_assigned_role(role_session_factory, monk
 def test_unknown_role_cannot_be_required():
     with pytest.raises(ValueError):
         authorization.require_platform_roles("superuser")
+
+
+
+def test_any_role_guard_accepts_one_of_the_allowed_roles(role_session_factory, monkeypatch):
+    monkeypatch.setattr(authorization, "SessionLocal", role_session_factory)
+    with role_session_factory() as db:
+        add_event(db, role="platform_admin", event="granted", event_id="platform-admin-grant-1")
+
+    guard = authorization.require_any_platform_role("data_steward", "platform_admin")
+    result = guard({"id": str(USER_ID), "email": "user@example.com"})
+    assert result["roles"] == ["platform_admin"]
+
+
+def test_any_role_guard_rejects_user_without_any_allowed_role(role_session_factory, monkeypatch):
+    monkeypatch.setattr(authorization, "SessionLocal", role_session_factory)
+    guard = authorization.require_any_platform_role("data_steward", "platform_admin")
+
+    with pytest.raises(HTTPException) as exc:
+        guard({"id": str(USER_ID), "email": "user@example.com"})
+
+    assert exc.value.status_code == 403
