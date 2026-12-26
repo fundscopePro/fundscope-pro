@@ -42,14 +42,15 @@
 
 1. **Owner review:** review migrations `0004–0011`, backup/PITR state, migration rollback plan and source-licensing position.
 2. **Explicit migration authorization:** obtain a clear owner approval to apply production schema migrations `0004–0011`. A generic “continue” is not authorization.
-3. **Apply and verify migrations:** run the existing protected production migration workflow; verify Alembic head and database ACL/RLS/function privileges using read-only checks.
-4. **Backend release:** deploy the current backend to Render only after schema verification; verify CORS, `/health`, `/readyz`, Auth identity endpoint and protected-role endpoints. Confirm that the deployed commit matches main.
-5. **Supabase Auth dashboard:** owner verifies Site URL, redirect allow-list, email confirmation and custom SMTP delivery.
-6. **Initial administrator bootstrap:** after migrations and backend are ready, owner creates/confirms their Auth account and manually dispatches the one-time first-admin workflow with the exact confirmation phrase and target UUID.
-7. **Role administration validation:** assign a Data Steward role through the platform-admin console; test role revocation, final-admin protection, reviewer authorization and immutable audit history.
-8. **Controlled reconciliation validation:** use a specifically approved controlled dataset; verify accept/reject, idempotency, archive lineage and that reviewer selection does not automatically mark a value `verified`.
-9. **Source permissions and operational readiness:** complete AMFI permissions review, retention policy, alerts, run ownership, incident response and restore drill.
-10. **Separate ingestion authorization:** only after the above, obtain a distinct explicit approval for a specific MF or SIF ingestion run. No scheduled ingestion is enabled by default.
+3. **Backup confirmation:** verify a current recoverable backup/PITR point and record the recovery procedure before dispatch.
+4. **Apply and verify migrations:** manually dispatch the production workflow from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, provide a change reason, and pass the protected `production` environment. The workflow refuses to run unless the current revision is exactly `0003_data_quality_checks`, applies Alembic head `0011_scheme_metadata_hardening`, and verifies that exact head afterward.
+5. **Backend release:** deploy the current backend to Render only after schema verification; verify CORS, `/health`, `/readyz`, Auth identity endpoint and protected-role endpoints. Confirm that the deployed commit matches main.
+6. **Supabase Auth dashboard:** owner verifies Site URL, redirect allow-list, email confirmation and custom SMTP delivery.
+7. **Initial administrator bootstrap:** after migrations and backend are ready, owner creates/confirms their Auth account and manually dispatches the one-time first-admin workflow with the exact confirmation phrase and target UUID.
+8. **Role administration validation:** assign a Data Steward role through the platform-admin console; test role revocation, final-admin protection, reviewer authorization and immutable audit history.
+9. **Controlled reconciliation validation:** use a specifically approved controlled dataset; verify accept/reject, idempotency, archive lineage and that reviewer selection does not automatically mark a value `verified`.
+10. **Source permissions and operational readiness:** complete AMFI permissions review, retention policy, alerts, run ownership, incident response and restore drill.
+11. **Separate ingestion authorization:** only after the above, obtain a distinct explicit approval for a specific MF or SIF ingestion run. No scheduled ingestion is enabled by default.
 
 ## Security audit context
 
