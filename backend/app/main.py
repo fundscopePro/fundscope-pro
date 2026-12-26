@@ -1,12 +1,21 @@
 from fastapi import Depends, FastAPI, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import get_current_user
-from app.authorization import get_active_platform_roles
+from app.authorization import get_active_platform_roles, require_any_platform_role
 from app.db import SessionLocal, engine, settings
-from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
+from app.models import (
+    DataQualityCheck, FundScheme, IngestionRun, NavObservation, NavReconciliationCase,
+    NavReconciliationEvent, NavSourceObservation, Provider, RawSourceArchive,
+    SchemeIdentifier, SchemeMetadataSnapshot,
+)
+from app.services.nav_reconciliation import (
+    ReconciliationConflict, ReconciliationNotFound, review_nav_candidate,
+)
 from app.providers.archive_factory import build_raw_archive
 from app.providers.supabase_archive import SupabaseStorageArchive, ArchiveError
 
@@ -81,6 +90,193 @@ def auth_me(current_user: dict = Depends(get_current_user)) -> dict:
         roles = get_active_platform_roles(db, current_user["id"])
     return {"user": current_user, "roles": roles}
 
+
+
+
+
+class NavReconciliationDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_observation_id: int = Field(gt=0)
+    action: Literal["accept", "reject"]
+    reason: str = Field(min_length=10, max_length=2000)
+    idempotency_key: str = Field(min_length=8, max_length=120)
+
+
+@app.get("/api/v1/admin/nav-reconciliation/cases", tags=["data-steward"])
+def list_nav_reconciliation_cases(
+    case_status: str | None = Query(default=None, pattern="^(open|reopened|resolved)$"),
+    dataset: str | None = Query(default=None, pattern="^(mutual_fund|sif)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    reviewer: dict = Depends(require_any_platform_role("data_steward", "platform_admin")),
+) -> dict:
+    """List reconciliation cases for authorized data stewards only."""
+    with SessionLocal() as db:
+        query = (
+            select(NavReconciliationCase, FundScheme.name)
+            .join(FundScheme, FundScheme.id == NavReconciliationCase.scheme_id)
+        )
+        if case_status:
+            query = query.where(NavReconciliationCase.status == case_status)
+        if dataset:
+            query = query.where(NavReconciliationCase.dataset == dataset)
+        total = db.scalar(
+            select(func.count()).select_from(
+                query.with_only_columns(NavReconciliationCase.id).subquery()
+            )
+        ) or 0
+        rows = db.execute(
+            query.order_by(
+                NavReconciliationCase.updated_at.desc(),
+                NavReconciliationCase.id.desc(),
+            ).limit(limit).offset(offset)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": case.id,
+                    "scheme_id": case.scheme_id,
+                    "scheme_name": scheme_name,
+                    "effective_date": case.effective_date.isoformat(),
+                    "dataset": case.dataset,
+                    "currency": case.currency,
+                    "status": case.status,
+                    "opened_at": case.opened_at.isoformat(),
+                    "updated_at": case.updated_at.isoformat(),
+                    "resolved_at": case.resolved_at.isoformat() if case.resolved_at else None,
+                }
+                for case, scheme_name in rows
+            ],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+
+@app.get("/api/v1/admin/nav-reconciliation/cases/{case_id}", tags=["data-steward"])
+def get_nav_reconciliation_case(
+    case_id: int,
+    reviewer: dict = Depends(require_any_platform_role("data_steward", "platform_admin")),
+) -> dict:
+    """Return case evidence and audit history without private storage keys."""
+    with SessionLocal() as db:
+        case = db.get(NavReconciliationCase, case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail="Reconciliation case not found.")
+        scheme = db.get(FundScheme, case.scheme_id)
+        candidates = db.scalars(
+            select(NavSourceObservation)
+            .where(
+                NavSourceObservation.scheme_id == case.scheme_id,
+                NavSourceObservation.effective_date == case.effective_date,
+                NavSourceObservation.dataset == case.dataset,
+                NavSourceObservation.currency == case.currency,
+            )
+            .order_by(
+                NavSourceObservation.retrieved_at,
+                NavSourceObservation.id,
+            )
+        ).all()
+        events = db.scalars(
+            select(NavReconciliationEvent)
+            .where(NavReconciliationEvent.case_id == case.id)
+            .order_by(NavReconciliationEvent.id)
+        ).all()
+        latest_by_candidate = {}
+        for event in events:
+            if event.source_observation_id is not None:
+                latest_by_candidate[event.source_observation_id] = event.event_type
+        canonical_rows = db.scalars(
+            select(NavObservation).where(
+                NavObservation.scheme_id == case.scheme_id,
+                NavObservation.effective_date == case.effective_date,
+            )
+        ).all()
+        canonical_by_source = {
+            item.source_observation_id: item
+            for item in canonical_rows
+            if item.source_observation_id is not None
+        }
+        candidate_payloads = []
+        for candidate in candidates:
+            archive = db.get(RawSourceArchive, candidate.raw_source_archive_id)
+            canonical = canonical_by_source.get(candidate.id)
+            candidate_payloads.append({
+                "id": candidate.id,
+                "provider_code": candidate.provider_code,
+                "nav": str(candidate.nav),
+                "raw_value": candidate.raw_value,
+                "currency": candidate.currency,
+                "source_url": candidate.source_url,
+                "effective_date": candidate.effective_date.isoformat(),
+                "retrieved_at": candidate.retrieved_at.isoformat(),
+                "validation_state": candidate.validation_state,
+                "review_state": latest_by_candidate.get(
+                    candidate.id,
+                    "currently_selected" if canonical else "evidence_only",
+                ),
+                "is_currently_selected": canonical is not None,
+                "archive": {
+                    "sha256": archive.content_sha256 if archive else None,
+                    "byte_size": archive.byte_size if archive else None,
+                    "retrieved_at": archive.retrieved_at.isoformat() if archive else None,
+                },
+            })
+        return {
+            "id": case.id,
+            "scheme_id": case.scheme_id,
+            "scheme_name": scheme.name if scheme else None,
+            "effective_date": case.effective_date.isoformat(),
+            "dataset": case.dataset,
+            "currency": case.currency,
+            "status": case.status,
+            "opened_at": case.opened_at.isoformat(),
+            "updated_at": case.updated_at.isoformat(),
+            "resolved_at": case.resolved_at.isoformat() if case.resolved_at else None,
+            "candidates": candidate_payloads,
+            "events": [
+                {
+                    "id": event.id,
+                    "source_observation_id": event.source_observation_id,
+                    "event_type": event.event_type,
+                    "actor_type": event.actor_type,
+                    "actor_subject": event.actor_subject,
+                    "reason": event.reason,
+                    "details": event.details,
+                    "occurred_at": event.occurred_at.isoformat(),
+                }
+                for event in events
+            ],
+        }
+
+
+@app.post("/api/v1/admin/nav-reconciliation/cases/{case_id}/decisions", tags=["data-steward"])
+def decide_nav_reconciliation_case(
+    case_id: int,
+    decision: NavReconciliationDecision,
+    reviewer: dict = Depends(require_any_platform_role("data_steward", "platform_admin")),
+) -> dict:
+    """Accept/reject one pending candidate with an immutable reviewer audit event."""
+    with SessionLocal() as db:
+        try:
+            result = review_nav_candidate(
+                db,
+                case_id=case_id,
+                source_observation_id=decision.source_observation_id,
+                action=decision.action,
+                reviewer_id=reviewer["id"],
+                reason=decision.reason,
+                idempotency_key=decision.idempotency_key,
+            )
+            db.commit()
+            return result
+        except ReconciliationNotFound as exc:
+            db.rollback()
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except ReconciliationConflict as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc)) from None
 
 @app.get("/api/v1/sources", tags=["data"])
 def list_sources() -> list[dict]:
