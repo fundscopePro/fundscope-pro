@@ -1,45 +1,60 @@
-# Production readiness safeguards
+# Fundscope Pro — Production readiness and release gates
 
-- `/health` is a liveness probe and confirms only that the API process responds.
-- `/readyz` executes `SELECT 1` against the configured database and returns HTTP 503 when the database is unavailable.
-- `APP_ENV=production` requires a PostgreSQL URL. SQLite remains available for local development and tests only.
-- A successful readiness probe does not prove that migrations are current, object storage is configured, provider licences are available, or ingestion is safe to enable.
-- Before production rollout: provision managed PostgreSQL, durable private object storage, TLS, secret management, backups/PITR, retention policy, access controls, alerting, migration runbook and a rollback plan.
-- Never expose provider credentials or raw payload storage publicly. Do not enable scheduled ingestion until all infrastructure controls and provider permissions have been reviewed.
+## Current verified state (2026-12-26)
 
-## Verified project state (2026-12-25)
-- The production connectivity preflight previously confirmed database and private storage reachability without fetching AMFI data or writing financial records.
-- The production database was last verified at Alembic revision `0003_data_quality_checks`. Migrations `0004` through `0007` are present in the main branch; they have passed isolated CI migration tests, including a backfill test for legacy NAV-to-archive links, but have not been verified as applied to production.
-- Render service `fundscope-pro-api` (current connector-verified service ID `srv-dclt9ts0916s73ah3080`) is configured on branch `main`, root directory `backend`, Docker runtime, Free plan, Oregon region, and `autoDeploy: false`. The previously recorded service ID `srv-d6tgr4a4d50c73c5i9t0` no longer resolves in the connected Render account; use the currently listed ID.
-- The latest verified live Render deployment is commit `445ab1642737175bf3a39c569f9cf638379a7530` (the older production-readiness/storage preflight change), not the current main head. Current backend changes have not been deployed.
-- The production database is in `ap-south-1`; the API currently runs in Oregon. This cross-region placement may add latency and should be reviewed before launch, but must not be changed without a planned deployment/migration window.
-- Do not trigger a new API deployment until the required production schema migrations are applied and verified; current code expects schema additions beyond production's last verified revision.
-- The Render service has a `CORS_ORIGINS` environment-variable key, but its configured value was not inspected; the production frontend origin is therefore not yet verified as allowed.
-- Vercel project `fundscope-pro` is verified in team `fundscopepro` (Hobby plan), linked to `fundscopePro/fundscope-pro`; the verified production alias is `fundscope-pro.vercel.app`. The production deployment is `READY` at commit `0faacb0` (main), while the latest inspected preview is `READY` at `97da090` on `feat/nav-history-visualization`; neither is the current main head.
-- The Vercel project currently reports no project environment variables, no password protection, SSO protection enabled for deployments except custom domains, and Web Analytics disabled. The deployed frontend bundle contains the API base URL `https://fundscope-pro-api.onrender.com`; no Vercel secret is required for that compiled public API origin.
-- The Vercel Hobby deployment limit was exceeded on 2026-12-25 (`api-deployments-free-per-day`, more than 100 deployments); a new deployment was rejected with a 24-hour retry message. The latest `main` head `4cc96f5` has no Vercel deployment yet. Do not repeatedly retry builds before the limit resets or upgrade without owner approval.
-- The Vercel production URL and static assets returned HTTP 200 during read-only inspection; the frontend JavaScript bundle references the Render API origin. The Vercel project showed no runtime errors in the inspected 24-hour window. This does not prove API compatibility or end-to-end functionality.
-- GitHub reports the `main` branch as unprotected with no required status checks enforced. Treat this as a launch-hardening gap; branch protection/ruleset changes require repository-owner approval and should be configured before public production releases.
-- No production MF or SIF ingestion has been performed or authorized. The manual ingestion workflow must remain unused until separate explicit authorization is granted.
-- The public read-only API/UI foundations are merged, but production availability, CORS configuration, database migration state and live data correctness must be verified before public launch.
+### Application deployments
 
+- **Frontend:** Vercel project `fundscope-pro`, production alias `https://fundscope-pro.vercel.app`, latest verified production deployment `65944c3dc15238817a8ad252b7102881ceea0014` (PR #82, Data Steward workspace frontend), state `READY`.
+- **Frontend environment:** `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured for Production, Preview and Development. These are public browser values; no service-role/database secret is configured in Vercel.
+- **Vercel build quota:** the Hobby daily deployment limit was exceeded on 2026-12-26. PR #84/#85 preview builds were rejected with `api-deployments-free-per-day`. GitHub Actions CI is independent and passed. Do not repeatedly retry or upgrade without owner approval.
+- **Backend:** Render service `fundscope-pro-api`, service ID `srv-dclt9ts0916s73ah3080`, branch `main`, root `backend`, Docker runtime, Free plan, Oregon, `autoDeploy=false`. Latest live deployment remains commit `445ab1642737175bf3a39c569f9cf638379a7530`; current main backend changes are not deployed.
+- The production frontend is newer than the backend. The deployed Render API does not yet contain the current Supabase Auth identity, role administration or NAV reconciliation APIs. The frontend must not be treated as a fully working authenticated/reviewer release until the backend is updated.
+- The Render service has a `CORS_ORIGINS` variable, but its configured value has not been independently inspected. Confirm that it allows the production Vercel origin before backend release.
+- Render is in Oregon while production Supabase Postgres is in `ap-south-1`; review region alignment before launch. Do not change regions without a planned migration/deployment window.
 
-## Vercel deployment verification (2026-12-25)
-- Team: `fundscopepro` (Hobby); project: `fundscope-pro`; linked repository: `fundscopePro/fundscope-pro`.
-- Production alias: `https://fundscope-pro.vercel.app` (verified). Current production deployment: `0faacb03906d6b40f18a4a365129e6dd54023d93` (`0faacb0`, `main`).
-- Latest inspected preview: `97da0908a50a80910b684f371a54e992240fa6e4` (`feat/nav-history-visualization`). It is not the latest main commit and must not be described as production.
-- Current main head: `83268ed885f2a5f76c12a63df41f02766f6f8d25`; no deployment was found for this SHA at inspection time.
-- Build/deployment attempts are rate-limited by the Hobby daily deployment cap. Wait for reset; do not upgrade or retry repeatedly without owner approval.
-- Frontend bundle points to `https://fundscope-pro-api.onrender.com`. Render deployment and database migration gates remain separate and unresolved.
+### Production database
 
-## Supabase security audit (2026-12-25)
-- Read-only inspection confirmed all eight current public application tables have RLS enabled and no policies; all eight were empty at inspection time. The Supabase Security Advisor reports eight informational `rls_enabled_no_policy` findings.
-- `anon` and `authenticated` currently have broad table grants (including TRUNCATE), and default privileges for `postgres` and `supabase_admin` grant broad table/sequence/function privileges to those roles. RLS blocks row-level access when no policies exist, but does not govern TRUNCATE. This is a least-privilege hardening gap, not evidence of a confirmed public data disclosure.
-- The frontend currently calls FastAPI, not the Supabase Data API. Before adding portfolios, watchlists, or advisor-client data, review and narrow these grants/default privileges, retain RLS, add ownership policies and two-user policy tests. No production security settings were changed. See `docs/SUPABASE_SECURITY_AUDIT.md`.
+- A read-only query on 2026-12-26 confirmed production Alembic revision: `0003_data_quality_checks`.
+- Migrations `0004–0010` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
+- The pending migrations include historical scheme/identifier metadata, archive provenance links and backfill, privilege/RLS hardening, immutable NAV source-observation/reconciliation tables, and immutable platform-role events.
+- Do not deploy the current backend before the required production migrations are applied and verified. Do not apply migrations without explicit owner approval.
+- Private Supabase Storage bucket `raw-provider-archives` and its archive adapter are configured. A previous non-writing connectivity preflight confirmed database and storage reachability without fetching AMFI data or writing financial records.
 
-## PostgreSQL privilege hardening in code (migration 0008)
-- Migration file `backend/migrations/versions/0008_restrict_public_schema_access.py` (Alembic revision `0008_public_schema_acl`) was introduced in PR #72 and completed by PR #74, commit `cb3d4ef`. It enables RLS on all current application tables; revokes table, sequence and function privileges from `anon` and `authenticated`; and removes broad default privileges for `postgres` and optional `supabase_admin` object creation.
-- Dedicated PostgreSQL 17 CI provisions Supabase-like roles with broad grants, runs the complete migration chain and verifies existing and future table/sequence privileges. Backend, frontend, backend-container and PostgreSQL security CI all passed for PR #72 and the follow-up PUBLIC-function-execution tests in PR #74.
-- The migration is code-complete but has NOT been applied to production. The production DB remains at `0003_data_quality_checks`; applying `0004–0008` still requires explicit approval. Public catalogue reads continue through FastAPI, not direct Supabase Data API access.
+### Authentication and access control
 
-- Function ACL hardening additionally revokes inherited `PUBLIC EXECUTE` on existing public functions and disables that global default for new functions created by the application migration owner `postgres`. It intentionally leaves global defaults for Supabase-managed `supabase_admin` unchanged; public functions created by that managed role require explicit review.
+- Frontend public Supabase URL and publishable key are configured in Vercel. Render has server-side Supabase project URL and service-role key.
+- Supabase Auth dashboard configuration still needs owner verification: Email provider enabled, email confirmation enabled, Site URL set to `https://fundscope-pro.vercel.app`, approved redirect URLs configured for production/local/Vercel previews, and custom SMTP tested before public registration.
+- Email/password authentication, backend identity verification, server-owned role events, platform-admin role management, and Data Steward review APIs/UI are implemented in code but not live on the current Render deployment.
+- Initial `platform_admin` bootstrap is available only through the manually dispatched GitHub workflow `Bootstrap first platform administrator`, protected by the GitHub `production` environment, exact confirmation phrase, confirmed Supabase Auth user UUID and an auditable reason. It has **not** been run. Migration `0010_platform_role_events` must be applied first.
+- No role can be self-assigned. The final active platform administrator cannot be revoked through the role API.
+- Production private portfolios, watchlists and advisor-client records are not released; object/tenant-level authorization and RLS tests remain prerequisites.
+
+### Data and regulatory gates
+
+- No production MF or SIF NAV ingestion has been performed or authorized.
+- The manual production ingestion workflow remains unused. Any future ingestion requires separate explicit authorization for the dataset and run.
+- AMFI MF/SIF usage terms remain under review. A public feed URL is not proof of redistribution or commercial-use rights.
+- Do not publicly display or redistribute financial data until the applicable provider permissions, attribution, retention and licensing terms are documented.
+- Verified TRI inputs, benchmark mappings, risk-free-rate data and licensed datasets are still required before publishing full performance/risk analytics.
+- Regulatory/legal review is required before personalised investment advice, distribution, transactions or advisor-client services.
+
+## Required release sequence
+
+1. **Owner review:** review migrations `0004–0010`, backup/PITR state, migration rollback plan and source-licensing position.
+2. **Explicit migration authorization:** obtain a clear owner approval to apply production schema migrations `0004–0010`. A generic “continue” is not authorization.
+3. **Apply and verify migrations:** run the existing protected production migration workflow; verify Alembic head and database ACL/RLS/function privileges using read-only checks.
+4. **Backend release:** deploy the current backend to Render only after schema verification; verify CORS, `/health`, `/readyz`, Auth identity endpoint and protected-role endpoints. Confirm that the deployed commit matches main.
+5. **Supabase Auth dashboard:** owner verifies Site URL, redirect allow-list, email confirmation and custom SMTP delivery.
+6. **Initial administrator bootstrap:** after migrations and backend are ready, owner creates/confirms their Auth account and manually dispatches the one-time first-admin workflow with the exact confirmation phrase and target UUID.
+7. **Role administration validation:** assign a Data Steward role through the platform-admin console; test role revocation, final-admin protection, reviewer authorization and immutable audit history.
+8. **Controlled reconciliation validation:** use a specifically approved controlled dataset; verify accept/reject, idempotency, archive lineage and that reviewer selection does not automatically mark a value `verified`.
+9. **Source permissions and operational readiness:** complete AMFI permissions review, retention policy, alerts, run ownership, incident response and restore drill.
+10. **Separate ingestion authorization:** only after the above, obtain a distinct explicit approval for a specific MF or SIF ingestion run. No scheduled ingestion is enabled by default.
+
+## Security audit context
+
+- Production's last verified schema is still revision `0003_data_quality_checks`; the hardening migration `0008_public_schema_acl` is not live. Earlier read-only inspection found RLS enabled without policies on the then-current public application tables, while `anon` and `authenticated` retained broad table/sequence/function grants, including TRUNCATE. This is a least-privilege gap, not proof of a public data disclosure.
+- Migration `0008` in main enables RLS, revokes direct client grants, removes unsafe defaults for application-created objects and closes inherited `PUBLIC EXECUTE` on existing and future app-owned public functions. PostgreSQL 17 CI tests verify these controls, but production is not hardened until the migration is applied and independently checked.
+- Migrations `0009` and `0010` add immutable NAV evidence/reconciliation history and immutable role-assignment history. Their production behavior is not active until migration approval and backend release.
+- GitHub main branch protection/ruleset enforcement was last inspected as incomplete. Configure required checks and review protections before public production launch; repository protection changes require owner authorization.
+- No production database schema change, financial-data ingestion, or backend release is performed by this readiness document.
