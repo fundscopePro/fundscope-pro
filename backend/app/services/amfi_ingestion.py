@@ -93,10 +93,19 @@ def _capture_nav_source_observation(
         )
     )
     if existing is not None:
-        if existing.scheme_id != scheme.id:
+        expected = (
+            existing.scheme_id == scheme.id
+            and existing.provider_id == provider.id
+            and existing.dataset == fund_type
+            and existing.effective_date == row.nav_date
+            and Decimal(existing.nav) == row.nav
+            and existing.raw_value == row.raw_nav_value
+            and existing.provider_code == provider.code
+        )
+        if not expected:
             raise ValueError(
-                "Archived AMFI row fingerprint is already linked to a different scheme; "
-                "refusing to mutate immutable source evidence."
+                "Archived AMFI row fingerprint resolves to different normalized evidence; "
+                "refusing to reuse or mutate the immutable source observation."
             )
         return existing, False
 
