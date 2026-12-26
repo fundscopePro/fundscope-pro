@@ -19,6 +19,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         "ingestion_runs",
         "raw_source_archives",
         "data_quality_checks",
+        "scheme_metadata_snapshots",
         "nav_source_observations",
         "nav_reconciliation_cases",
         "nav_reconciliation_events",
@@ -194,6 +195,15 @@ def test_nav_source_evidence_and_reconciliation_events_are_database_immutable():
             ),
             {"sha": "c" * 64},
         ).scalar_one()
+        snapshot_id = connection.execute(
+            text(
+                "INSERT INTO scheme_metadata_snapshots "
+                "(scheme_id, raw_source_archive_id, effective_date, captured_at, name) "
+                "VALUES (:scheme_id, :archive_id, DATE '2026-12-01', now(), "
+                "'Immutable Test Scheme') RETURNING id"
+            ),
+            {"scheme_id": scheme_id, "archive_id": archive_id},
+        ).scalar_one()
         observation_id = connection.execute(
             text(
                 "INSERT INTO nav_source_observations "
@@ -244,6 +254,24 @@ def test_nav_source_evidence_and_reconciliation_events_are_database_immutable():
                 text("DELETE FROM nav_reconciliation_events WHERE id = :id"),
                 {"id": event_id},
             )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE scheme_metadata_snapshots SET name = 'tampered' WHERE id = :id"),
+                {"id": snapshot_id},
+            )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM scheme_metadata_snapshots WHERE id = :id"),
+                {"id": snapshot_id},
+            )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE TABLE scheme_metadata_snapshots"))
 
     engine.dispose()
 
