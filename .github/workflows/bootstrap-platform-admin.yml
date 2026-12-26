@@ -1,0 +1,84 @@
+name: Bootstrap first platform administrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      user_id:
+        description: "Supabase Auth UUID of the verified account to receive the first platform_admin role"
+        required: true
+        type: string
+      reason:
+        description: "Auditable reason for granting the initial platform administrator"
+        required: true
+        type: string
+      confirm:
+        description: "Type BOOTSTRAP PLATFORM ADMIN exactly"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fundscope-platform-admin-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    environment: production
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm == 'BOOTSTRAP PLATFORM ADMIN' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate required production secrets
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          required = ("DATABASE_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets: " + ", ".join(missing))
+          if not os.environ["DATABASE_URL"].startswith(("postgresql://", "postgresql+psycopg://")):
+              raise SystemExit("PRODUCTION_DATABASE_URL must be a PostgreSQL URI.")
+          parsed = urlparse(os.environ["SUPABASE_URL"])
+          if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".supabase.co"):
+              raise SystemExit("SUPABASE_URL must be the HTTPS Supabase project URL.")
+          PY
+
+      - name: Grant the first platform administrator
+        env:
+          APP_ENV: production
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALLOW_PLATFORM_ADMIN_BOOTSTRAP: "1"
+          TARGET_USER_ID: ${{ inputs.user_id }}
+          BOOTSTRAP_REASON: ${{ inputs.reason }}
+          BOOTSTRAP_CONFIRMATION: ${{ inputs.confirm }}
+        run: |
+          python -m app.scripts.bootstrap_platform_admin \
+            --user-id "$TARGET_USER_ID" \
+            --reason "$BOOTSTRAP_REASON" \
+            --confirm "$BOOTSTRAP_CONFIRMATION"
