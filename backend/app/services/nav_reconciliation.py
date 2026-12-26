@@ -13,6 +13,7 @@ from app.models import (
     NavReconciliationCase,
     NavReconciliationEvent,
     NavSourceObservation,
+    RawSourceArchive,
     utc_now,
 )
 
@@ -143,6 +144,11 @@ def review_nav_candidate(
         )
 
     if action == "accept":
+        archive = db.get(RawSourceArchive, candidate.raw_source_archive_id)
+        if archive is None:
+            raise ReconciliationConflict(
+                "The selected source archive is missing; the canonical NAV was not changed."
+            )
         previous_source_id = canonical.source_observation_id
         if previous_source_id is not None and previous_source_id != candidate.id:
             db.add(
@@ -165,6 +171,7 @@ def review_nav_candidate(
         canonical.retrieved_at = candidate.retrieved_at
         canonical.published_at = candidate.published_at
         canonical.raw_source_archive_id = candidate.raw_source_archive_id
+        canonical.raw_payload_ref = archive.storage_key
         canonical.source_observation_id = candidate.id
         canonical.parser_version = candidate.parser_version
         canonical.quality_state = "unverified"
