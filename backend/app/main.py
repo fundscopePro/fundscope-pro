@@ -1,5 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Literal
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -100,7 +100,19 @@ class NavReconciliationDecision(BaseModel):
     source_observation_id: int = Field(gt=0)
     action: Literal["accept", "reject"]
     reason: str = Field(min_length=10, max_length=2000)
-    idempotency_key: str = Field(min_length=8, max_length=120)
+    idempotency_key: str = Field(
+        min_length=8,
+        max_length=120,
+        pattern="^[A-Za-z0-9][A-Za-z0-9._:-]{7,119}$",
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("Provide a meaningful review reason of at least 10 characters.")
+        return normalized
 
 
 @app.get("/api/v1/admin/nav-reconciliation/cases", tags=["data-steward"])
