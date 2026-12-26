@@ -65,7 +65,7 @@ The Site URL and redirect allow-list are security controls. Do not use a wildcar
 
 ## Remaining security work
 
-- The role event ledger supports `advisor`, `researcher`, `data_steward` and `platform_admin`; grant/revoke events are immutable and require a reason. `POST /api/v1/admin/platform-roles` requires an existing `platform_admin`, verifies the target with the Supabase Auth Admin API, and rejects anonymous or unconfirmed accounts. The final platform administrator cannot be revoked.
+- The role event ledger supports `advisor`, `researcher`, `data_steward` and `platform_admin`; grant/revoke events are immutable and require a reason. `GET /api/v1/admin/platform-roles/{user_id}` and `POST /api/v1/admin/platform-roles` require an existing `platform_admin`; both verify the target with the Supabase Auth Admin API and reject anonymous or unconfirmed accounts. The GET endpoint returns active roles and a bounded audit history; POST records a grant/revoke event. The final platform administrator cannot be revoked.
 - The reconciliation reviewer API is protected by a server-side any-of role guard for `data_steward` or `platform_admin`; every future private resource still needs separate object/tenant ownership checks.
 - Create tenant-membership and advisor-client relationship records before enabling advisor workspace APIs.
 - Implement object-level authorization for portfolio owners and advisor-client relationships.
