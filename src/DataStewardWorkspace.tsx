@@ -46,9 +46,13 @@ export function DataStewardWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const headers = useMemo(() => token
-    ? { Accept: "application/json", Authorization: `Bearer ${token}` }
-    : { Accept: "application/json" }, [token]);
+  const headers = useMemo<Record<string, string>>(
+    () => ({
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }),
+    [token],
+  );
 
   const loadCases = useCallback(async () => {
     if (!token) return;
