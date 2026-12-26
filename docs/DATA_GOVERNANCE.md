@@ -64,3 +64,13 @@ This document defines required controls; it is not evidence that every control i
 ### Release rule
 
 No production MF or SIF ingestion, scheduled ingestion, public financial-data display, or third-party data integration is authorized solely by passing CI or a connectivity preflight. Each requires the applicable source-permission review, operational acceptance, and explicit release approval. Production ingestion additionally requires a separate explicit user authorization for the specific dataset and run.
+
+
+### Authenticated NAV review workflow
+
+- Migration `0010_platform_role_events` records server-owned role grants and revocations as immutable events; no public role-grant endpoint exists.
+- Data-steward APIs list discrepancy cases, expose safe candidate provenance and audit history, and accept/reject pending candidates with a reviewer identity, reason and idempotency key.
+- Acceptance updates only the matching provider's canonical NAV projection and links it to the selected source observation. Rejection retains the current canonical value.
+- A case closes only after all pending discrepancy candidates have decisions. Accepting a candidate while other candidates remain pending is rejected.
+- A reviewer decision does not automatically set the NAV trust state to `verified`; selected values remain `unverified` until independent source validation/corroboration requirements are met.
+- The API does not expose raw archive storage keys. Production migrations and reviewer-role bootstrap remain separately gated.
