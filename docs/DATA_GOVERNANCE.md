@@ -74,3 +74,12 @@ No production MF or SIF ingestion, scheduled ingestion, public financial-data di
 - A case closes only after all pending discrepancy candidates have decisions. Accepting a candidate while other candidates remain pending is rejected.
 - A reviewer decision does not automatically set the NAV trust state to `verified`; selected values remain `unverified` until independent source validation/corroboration requirements are met.
 - The API does not expose raw archive storage keys. Production migrations and reviewer-role bootstrap remain separately gated.
+
+
+### Platform role administration
+
+- Platform roles can be granted/revoked only by an existing `platform_admin` through a server-protected endpoint.
+- The API verifies the target UUID against Supabase Auth Admin, requires a confirmed email/phone identity and rejects anonymous sessions.
+- Role changes require a meaningful reason and idempotency key; each change is an append-only event.
+- The last active platform administrator cannot be revoked. PostgreSQL role changes are serialized to protect this invariant.
+- Initial platform-admin bootstrap is a separate one-time, manually dispatched workflow protected by the GitHub `production` environment and exact confirmation. It is not run by CI or automatically.
