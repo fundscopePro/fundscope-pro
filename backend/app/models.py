@@ -173,6 +173,7 @@ class NavSourceObservation(Base):
         Index("ix_nav_source_observation_provider_date", "provider_id", "effective_date"),
         CheckConstraint("dataset IN ('mutual_fund', 'sif')", name="ck_nav_source_observation_dataset"),
         CheckConstraint("nav > 0", name="ck_nav_source_observation_nav_positive"),
+        CheckConstraint("length(row_fingerprint) = 64", name="ck_nav_source_observation_fingerprint_length"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="RESTRICT"), nullable=False)
@@ -230,6 +231,11 @@ class NavReconciliationEvent(Base):
             name="ck_nav_reconciliation_event_type",
         ),
         CheckConstraint("actor_type IN ('system', 'service', 'user')", name="ck_nav_reconciliation_event_actor_type"),
+        CheckConstraint("length(trim(actor_subject)) > 0", name="ck_nav_reconciliation_event_actor_subject"),
+        CheckConstraint(
+            "event_type IN ('case_closed', 'reopened') OR source_observation_id IS NOT NULL",
+            name="ck_nav_reconciliation_event_observation_required",
+        ),
         CheckConstraint(
             "event_type IN ('candidate_added', 'marked_discrepant') OR (reason IS NOT NULL AND length(trim(reason)) > 0)",
             name="ck_nav_reconciliation_event_decision_reason",
