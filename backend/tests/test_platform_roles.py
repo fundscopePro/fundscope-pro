@@ -176,3 +176,23 @@ def test_supabase_admin_lookup_rejects_anonymous_user(monkeypatch):
     monkeypatch.setattr(auth.httpx, "get", lambda *args, **kwargs: Response())
     with pytest.raises(auth.SupabaseUserNotEligible):
         auth.get_supabase_user_for_role_assignment(str(TARGET_ID))
+
+
+
+def test_revoked_actor_cannot_change_roles(db_session):
+    add_role(db_session, ADMIN_ID)
+    db_session.add(
+        PlatformRoleEvent(
+            target_user_id=ADMIN_ID,
+            role_code="platform_admin",
+            event_type="revoked",
+            actor_type="service",
+            actor_subject="security-test",
+            reason="The administrator role was revoked before this operation.",
+            idempotency_key="admin-revoke-before-action",
+        )
+    )
+    db_session.commit()
+
+    with pytest.raises(PlatformRoleConflict):
+        change(db_session, key="role-change-after-admin-revocation")
