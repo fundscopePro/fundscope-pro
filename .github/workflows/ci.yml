@@ -77,7 +77,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install
+      - run: npm install --package-lock-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporary-npm-lockfile
+          path: package-lock.json
+          retention-days: 1
+      - run: npm ci
       - run: npm run build
 
   backend-container:
