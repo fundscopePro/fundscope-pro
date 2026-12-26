@@ -42,7 +42,7 @@ Acceptance:
 
 Status: automated safety coverage for parser compatibility, MF/SIF separation, idempotency, duplicate rejection, India-local future-date validation, archive integrity, archive-outage auditability, backdated-feed handling, historical replay and mid-transaction rollback is implemented and passing CI. Per-run quality checks are linked to ingestion attempts. Migration `0009_nav_reconciliation_ledger` and ingestion integration capture immutable source candidates after archive verification, link canonical NAV rows to their exact evidence, and create/reopen discrepancy cases with idempotent events. Migration `0010_platform_role_events` stores immutable server-owned role grant/revoke events. The authenticated reviewer APIs and UI are implemented in code. These tests use controlled fixtures and do not establish live production feed correctness. Production database migrations after revision 0003 are not yet verified as applied.
 
-Remaining gate: inspect the manual production ingestion workflow and confirm operational safeguards, then obtain a separate explicit user authorization before any first MF production ingestion. No production feed fetch or financial database write has been performed.
+Remaining gate: obtain explicit approval for production migrations `0004–0010`, apply and verify them, release the compatible backend, confirm operational safeguards and source permissions, then obtain a separate explicit user authorization before any first MF production ingestion. No production feed fetch or financial database write has been performed.
 
 Deliverables:
 - Review ingestion transaction boundaries, archive-before-write guarantee, idempotency, duplicate behavior and rollback.
