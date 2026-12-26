@@ -136,6 +136,7 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
           {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
           {error && <div className="auth-message auth-error"><AlertCircle size={15}/>{error}</div>}
           {message && <div className="auth-message auth-success"><CheckCircle2 size={15}/>{message}</div>}
+          <div className="account-id-row"><strong>Account UUID</strong><code>{user.id}</code><small>Use this ID only when an administrator is explicitly assigning an account role.</small></div>
           <div className="account-role-list"><strong>Server-assigned roles</strong><span>{roles.length ? roles.join(" · ").replace(/_/g, " ") : "No privileged roles assigned"}</span></div>
           <div className="auth-button-row">
             <button className="secondary-action" onClick={onBack}><ArrowLeft size={14}/> Back to research</button>
