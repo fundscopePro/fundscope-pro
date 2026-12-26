@@ -1,8 +1,9 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
+from app.auth import get_current_user
 from app.db import SessionLocal, engine, settings
 from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
 from app.providers.archive_factory import build_raw_archive
@@ -70,6 +71,12 @@ def readiness():
 @app.get("/api/v1", tags=["operations"])
 def api_root() -> dict[str, str]:
     return {"service": "Fundscope Pro API", "version": "v1"}
+
+
+@app.get("/api/v1/auth/me", tags=["authentication"])
+def auth_me(current_user: dict = Depends(get_current_user)) -> dict:
+    """Return the minimal identity verified by Supabase Auth for the current bearer token."""
+    return {"user": current_user}
 
 
 @app.get("/api/v1/sources", tags=["data"])

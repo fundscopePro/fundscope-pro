@@ -5,15 +5,18 @@ import { FundCompare } from "./FundCompare";
 import { ResearchLab } from "./ResearchLab";
 import { LearnCenter } from "./LearnCenter";
 import { OverviewDashboard } from "./OverviewDashboard";
+import { AuthPage } from "./AuthPage";
+import { useAuth } from "./AuthContext";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
   Menu, Search, ShieldCheck, SlidersHorizontal, Sparkles, Wallet,
-  X, Layers3
+  X, Layers3, UserRound
 } from "lucide-react";
 
 const navigation = [
   { label: "Overview", group: "WORKSPACE", icon: LayoutDashboard },
+  { label: "Account", group: "WORKSPACE", icon: UserRound },
   { label: "Mutual Funds", group: "RESEARCH", icon: Layers3 },
   { label: "SIF Explorer", group: "RESEARCH", icon: Activity },
   { label: "Screener", group: "RESEARCH", icon: SlidersHorizontal },
@@ -24,6 +27,7 @@ const navigation = [
 ];
 
 const descriptions: Record<string, string> = {
+  "Account": "Manage secure sign-in and account access. Private workspaces are protected separately from public research.",
   "Mutual Funds": "Explore the Indian mutual fund universe with scheme identity, plan and option distinctions.",
   "SIF Explorer": "Discover specialised investment funds with official disclosures and sourced strategy context.",
   "Screener": "Filter schemes using only supported, quality-qualified and appropriately licensed fields.",
@@ -34,6 +38,7 @@ const descriptions: Record<string, string> = {
 };
 
 function App() {
+  const { user } = useAuth();
   const [active, setActive] = useState("Overview");
   const [globalQuery, setGlobalQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,14 +88,18 @@ function App() {
             </form>
             <button className="icon-button" aria-label="Help"><CircleHelp size={18}/></button>
             <button className="icon-button" aria-label="Notifications"><Bell size={18}/></button>
-            <div className="profile-chip">GUEST <span>PUBLIC</span></div>
+            <button className="profile-chip profile-action" onClick={() => selectPage("Account")} aria-label="Open account">
+              {user?.email ? user.email : "SIGN IN"} <span>{user ? "ACCOUNT" : "PUBLIC"}</span>
+            </button>
           </div>
         </header>
 
         <main className="content">
           <div className="page-topline"><div><div className="eyebrow">INDIA · MUTUAL FUNDS & SIF</div><h1>{active === "Overview" ? "Research overview" : active}</h1><p>{active === "Overview" ? "A clearer view of funds begins with trustworthy data." : activeDescription}</p></div><div className="asof-pill"><span/> FOUNDATION PREVIEW</div></div>
 
-          {active === "Overview" ? (
+          {active === "Account" ? (
+            <AuthPage onBack={() => selectPage("Overview")} />
+          ) : active === "Overview" ? (
             <OverviewDashboard />
           ) : active === "Data Transparency" ? (
             <TransparencyDashboard />
