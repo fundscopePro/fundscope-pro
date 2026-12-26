@@ -162,6 +162,7 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
             </span>
           </div>
           {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
+          {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
           {error && <div className="auth-message auth-error"><AlertCircle size={15}/>{error}</div>}
           {message && <div className="auth-message auth-success"><CheckCircle2 size={15}/>{message}</div>}
           <div className="auth-button-row">
