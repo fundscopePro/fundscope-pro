@@ -85,7 +85,7 @@ def main() -> int:
             actor_type="service",
             actor_subject="github_production_bootstrap_workflow",
             reason=args.reason.strip(),
-            details={"bootstrap": True, "target_email": target["email"]},
+            details={"bootstrap": True},
             idempotency_key=event_key,
         )
         db.add(event)
