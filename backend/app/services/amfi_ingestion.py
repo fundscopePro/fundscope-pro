@@ -177,6 +177,7 @@ def _record_nav_discrepancy(
             idempotency_key=f"amfi:{archive_id}:{candidate.row_fingerprint}:reopened",
         ))
 
+    case.updated_at = utc_now()
     db.add(NavReconciliationEvent(
         case_id=case.id,
         source_observation_id=candidate.id,
