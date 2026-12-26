@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from sqlalchemy import (
-    Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
     Text, UniqueConstraint, JSON
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -155,3 +155,91 @@ class DataQualityCheck(Base):
     ingestion_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("ingestion_runs.id", ondelete="SET NULL"), index=True
     )
+
+
+class NavSourceObservation(Base):
+    """Immutable evidence row parsed from one verified raw source archive."""
+
+    __tablename__ = "nav_source_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "raw_source_archive_id", "row_fingerprint",
+            name="uq_nav_source_observation_archive_fingerprint",
+        ),
+        Index("ix_nav_source_observation_scheme_date", "scheme_id", "effective_date"),
+        Index("ix_nav_source_observation_provider_date", "provider_id", "effective_date"),
+        CheckConstraint("dataset IN ('mutual_fund', 'sif')", name="ck_nav_source_observation_dataset"),
+        CheckConstraint("nav > 0", name="ck_nav_source_observation_nav_positive"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="RESTRICT"), nullable=False)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="RESTRICT"), nullable=False)
+    provider_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    dataset: Mapped[str] = mapped_column(String(20), nullable=False)
+    effective_date: Mapped[date] = mapped_column(Date, nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    raw_source_archive_id: Mapped[int] = mapped_column(ForeignKey("raw_source_archives.id", ondelete="RESTRICT"), nullable=False)
+    ingestion_run_id: Mapped[int | None] = mapped_column(ForeignKey("ingestion_runs.id", ondelete="SET NULL"))
+    source_row_number: Mapped[int | None] = mapped_column(Integer)
+    source_record_key: Mapped[str | None] = mapped_column(String(160))
+    row_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    raw_value: Mapped[str] = mapped_column(String(80), nullable=False)
+    nav: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    parser_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    validation_state: Mapped[str] = mapped_column(String(30), nullable=False, default="parsed")
+    validation_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NavReconciliationCase(Base):
+    """Mutable current-state projection for one scheme/date/dataset discrepancy."""
+
+    __tablename__ = "nav_reconciliation_cases"
+    __table_args__ = (
+        UniqueConstraint("scheme_id", "effective_date", "dataset", "currency", name="uq_nav_reconciliation_case_scope"),
+        Index("ix_nav_reconciliation_case_status_updated", "status", "updated_at"),
+        CheckConstraint("dataset IN ('mutual_fund', 'sif')", name="ck_nav_reconciliation_case_dataset"),
+        CheckConstraint("status IN ('open', 'resolved', 'reopened')", name="ck_nav_reconciliation_case_status"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scheme_id: Mapped[int] = mapped_column(ForeignKey("fund_schemes.id", ondelete="RESTRICT"), nullable=False)
+    effective_date: Mapped[date] = mapped_column(Date, nullable=False)
+    dataset: Mapped[str] = mapped_column(String(20), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NavReconciliationEvent(Base):
+    """Append-only audit event; database trigger rejects UPDATE and DELETE."""
+
+    __tablename__ = "nav_reconciliation_events"
+    __table_args__ = (
+        Index("ix_nav_reconciliation_event_case_time", "case_id", "occurred_at"),
+        Index("ix_nav_reconciliation_event_observation", "source_observation_id"),
+        CheckConstraint(
+            "event_type IN ('candidate_added', 'marked_discrepant', 'accepted', 'rejected', 'superseded', 'reopened', 'case_closed')",
+            name="ck_nav_reconciliation_event_type",
+        ),
+        CheckConstraint("actor_type IN ('system', 'service', 'user')", name="ck_nav_reconciliation_event_actor_type"),
+        CheckConstraint(
+            "event_type IN ('candidate_added', 'marked_discrepant') OR (reason IS NOT NULL AND length(trim(reason)) > 0)",
+            name="ck_nav_reconciliation_event_decision_reason",
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("nav_reconciliation_cases.id", ondelete="RESTRICT"), nullable=False)
+    source_observation_id: Mapped[int | None] = mapped_column(ForeignKey("nav_source_observations.id", ondelete="RESTRICT"))
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Stable authenticated subject; deliberately not coupled to an unconfigured auth provider.
+    actor_subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict | None] = mapped_column(JSON)
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), unique=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
