@@ -45,9 +45,9 @@ This document defines required controls; it is not evidence that every control i
 - Ingestion runs link to their archived payload metadata; NAV observations link directly to the archive metadata row.
 - Failed archive attempts remain auditable.
 - NAV observations retain provider, source URL, effective date, retrieval timestamp, raw value, parser version and a quality state.
-- Scheme metadata and identifier changes are retained as effective-dated history.
+- Scheme metadata and identifier changes are retained as effective-dated history; migration `0011` enables RLS and database-enforced append-only protection for `scheme_metadata_snapshots`.
 - Automated tests cover parser/feed validation, duplicate rejection, idempotency, archive failure, integrity mismatch and rollback after a mid-transaction failure.
-- PostgreSQL privilege-hardening migration `0008_public_schema_acl`, NAV reconciliation ledger migration `0009_nav_reconciliation_ledger`, and platform role event migration `0010_platform_role_events` are merged and PostgreSQL 17 CI-tested, but none is applied to production.
+- PostgreSQL privilege-hardening migration `0008_public_schema_acl`, NAV reconciliation ledger migration `0009_nav_reconciliation_ledger`, platform role event migration `0010_platform_role_events`, and scheme metadata hardening migration `0011_scheme_metadata_hardening` are merged and PostgreSQL 17 CI-tested, but none is applied to production.
 - Migration `0009` adds immutable source candidates keyed to exact archives, cases scoped by scheme/date/dataset/currency, and decision events preserving actor subject and rationale. AMFI ingestion now captures each parsed NAV candidate only after archive verification, links canonical NAV rows to exact evidence, and opens/reopens discrepancy cases with idempotent events. Replay does not duplicate evidence or audit events.
 - The Data Steward APIs and UI are implemented in code: authorized reviewers can inspect source provenance, accept/reject pending candidates with a rationale, and preserve immutable event history. Accepting a candidate updates the matching provider's canonical NAV projection but keeps its trust state `unverified` until independent validation/corroboration requirements are met.
 - Migration `0010` stores immutable platform role grant/revoke events. Platform-admin-only APIs and UI support role inspection and assignment; the first platform administrator is bootstrapped only by a separately confirmed manual production workflow. No role has yet been bootstrapped in production.
@@ -91,7 +91,7 @@ No production MF or SIF ingestion, scheduled ingestion, public financial-data di
 
 ### Production state verified 2026-12-26
 
-- The production Supabase database remains at Alembic revision `0003_data_quality_checks`; migrations `0004–0010` are present in main and CI-tested but have not been applied.
+- The production Supabase database remains at Alembic revision `0003_data_quality_checks`; migrations `0004–0011` are present in main and CI-tested but have not been applied.
 - The Render API remains on older deployment commit `445ab164` with `autoDeploy=false`; the current auth, role and reconciliation APIs are not live.
 - The Vercel production frontend is at commit `65944c3` and includes the Data Steward workspace shell. It cannot perform privileged API actions until the backend and schema are updated.
 - Vercel project public Supabase URL and publishable key are configured for Production, Preview and Development. Supabase Auth Site URL/redirect configuration and custom SMTP delivery still require dashboard verification.
