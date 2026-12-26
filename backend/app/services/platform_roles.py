@@ -58,6 +58,11 @@ def record_platform_role_change(
     if len(normalized_reason) < 10:
         raise ValueError("A meaningful role-change reason of at least 10 characters is required.")
 
+    # Serialize before the idempotency lookup so concurrent retries cannot
+    # both observe a missing key and race into a duplicate insert.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(741001, 1)"))
+
     event_key = _event_key(str(actor_id), idempotency_key)
     existing = db.scalar(
         select(PlatformRoleEvent).where(PlatformRoleEvent.idempotency_key == event_key)
@@ -81,11 +86,6 @@ def record_platform_role_change(
             "action": action,
             "idempotent_replay": True,
         }
-
-    # Serialize all role changes on PostgreSQL so concurrent admin revocations
-    # cannot remove the final platform administrator.
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(text("SELECT pg_advisory_xact_lock(741001, 1)"))
 
     current_roles = get_active_platform_roles(db, target_id)
     if action == "grant" and role_code in current_roles:
