@@ -236,6 +236,9 @@ def test_archive_failure_is_recorded_as_failed_run_without_financial_writes():
         assert db.query(RawSourceArchive).count() == 0
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
+        assert db.query(NavSourceObservation).count() == 0
+        assert db.query(NavReconciliationCase).count() == 0
+        assert db.query(NavReconciliationEvent).count() == 0
 
 
 
