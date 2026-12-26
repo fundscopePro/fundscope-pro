@@ -14,14 +14,6 @@ def upgrade():
         "nav_observations",
         sa.Column("source_observation_id", sa.Integer(), nullable=True),
     )
-    op.create_foreign_key(
-        "fk_nav_observations_source_observation_id",
-        "nav_observations",
-        "nav_source_observations",
-        ["source_observation_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
     op.create_index(
         "ix_nav_observations_source_observation_id",
         "nav_observations",
@@ -57,6 +49,15 @@ def upgrade():
     )
     op.create_index("ix_nav_source_observation_scheme_date", "nav_source_observations", ["scheme_id", "effective_date"])
     op.create_index("ix_nav_source_observation_provider_date", "nav_source_observations", ["provider_id", "effective_date"])
+
+    op.create_foreign_key(
+        "fk_nav_observations_source_observation_id",
+        "nav_observations",
+        "nav_source_observations",
+        ["source_observation_id"],
+        ["id"],
+        ondelete="SET NULL",
+    )
 
     op.create_table(
         "nav_reconciliation_cases",
