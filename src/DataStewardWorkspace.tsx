@@ -125,7 +125,11 @@ export function DataStewardWorkspace() {
         : "Candidate rejected. The retained canonical NAV was not overwritten.");
       setReason("");
       await loadCases();
-      await loadDetail(selectedCaseId);
+      if (result.case_status !== "resolved") {
+        await loadDetail(selectedCaseId);
+      } else {
+        setDetail(null);
+      }
       if (result.case_status === "resolved") {
         setNotice((current) => `${current} The discrepancy case is now resolved.`);
       }
