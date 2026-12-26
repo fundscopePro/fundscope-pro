@@ -1,18 +1,25 @@
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from uuid import UUID
 from typing import Literal
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from app.auth import get_current_user
-from app.authorization import get_active_platform_roles, require_any_platform_role
+from app.auth import (
+    SupabaseAdminUnavailable, SupabaseUserNotEligible, SupabaseUserNotFound,
+    get_current_user, get_supabase_user_for_role_assignment,
+)
+from app.authorization import (
+    get_active_platform_roles, require_any_platform_role, require_platform_roles,
+)
 from app.db import SessionLocal, engine, settings
 from app.models import (
     DataQualityCheck, FundScheme, IngestionRun, NavObservation, NavReconciliationCase,
     NavReconciliationEvent, NavSourceObservation, Provider, RawSourceArchive,
     SchemeIdentifier, SchemeMetadataSnapshot,
 )
+from app.services.platform_roles import PlatformRoleConflict, record_platform_role_change
 from app.services.nav_reconciliation import (
     ReconciliationConflict, ReconciliationNotFound, review_nav_candidate,
 )
@@ -287,6 +294,63 @@ def decide_nav_reconciliation_case(
             db.rollback()
             raise HTTPException(status_code=404, detail=str(exc)) from None
         except ReconciliationConflict as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+
+
+class PlatformRoleChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_user_id: UUID
+    role_code: Literal["advisor", "researcher", "data_steward", "platform_admin"]
+    action: Literal["grant", "revoke"]
+    reason: str = Field(min_length=10, max_length=2000)
+    idempotency_key: str = Field(
+        min_length=8,
+        max_length=120,
+        pattern="^[A-Za-z0-9][A-Za-z0-9._:-]{7,119}$",
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("Provide a meaningful role-change reason of at least 10 characters.")
+        return normalized
+
+
+@app.post("/api/v1/admin/platform-roles", tags=["platform-admin"])
+def change_platform_role(
+    change: PlatformRoleChange,
+    administrator: dict = Depends(require_platform_roles("platform_admin")),
+) -> dict:
+    """Grant/revoke a platform role after verifying the target Supabase account."""
+    try:
+        target = get_supabase_user_for_role_assignment(str(change.target_user_id))
+    except SupabaseUserNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except SupabaseUserNotEligible as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except SupabaseAdminUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    with SessionLocal() as db:
+        try:
+            result = record_platform_role_change(
+                db,
+                target_user_id=target["id"],
+                role_code=change.role_code,
+                action=change.action,
+                actor_user_id=administrator["id"],
+                reason=change.reason,
+                idempotency_key=change.idempotency_key,
+            )
+            db.commit()
+            return {**result, "target_email": target["email"]}
+        except PlatformRoleConflict as exc:
             db.rollback()
             raise HTTPException(status_code=409, detail=str(exc)) from None
 
