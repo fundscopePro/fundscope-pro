@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import sha256
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
@@ -9,7 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, SchemeIdentifier, SchemeMetadataSnapshot, utc_now,
+    DataQualityCheck, FundScheme, IngestionRun, NavObservation, NavSourceObservation,
+    NavReconciliationCase, NavReconciliationEvent, Provider, SchemeIdentifier,
+    SchemeMetadataSnapshot, utc_now,
 )
 from app.providers.amfi import parse_amfi_nav
 from app.providers.amfi_client import AMFI_MF_NAV_URL, AMFI_SIF_NAV_URL
@@ -67,6 +70,129 @@ class IngestionSummary:
     schemes_created: int
     conflicts: int
     archive_key: str
+
+
+def _capture_nav_source_observation(
+    db: Session,
+    *,
+    row,
+    scheme: FundScheme,
+    provider: Provider,
+    fund_type: str,
+    archive,
+    run: IngestionRun,
+    source_url: str,
+    retrieved_at: datetime,
+) -> tuple[NavSourceObservation, bool]:
+    """Persist one immutable candidate, idempotent within its exact raw archive."""
+    fingerprint = sha256(row.raw_line.strip().encode("utf-8")).hexdigest()
+    existing = db.scalar(
+        select(NavSourceObservation).where(
+            NavSourceObservation.raw_source_archive_id == archive.id,
+            NavSourceObservation.row_fingerprint == fingerprint,
+        )
+    )
+    if existing is not None:
+        expected = (
+            existing.scheme_id == scheme.id
+            and existing.provider_id == provider.id
+            and existing.dataset == fund_type
+            and existing.effective_date == row.nav_date
+            and Decimal(existing.nav) == row.nav
+            and existing.raw_value == row.raw_nav_value
+            and existing.provider_code == provider.code
+        )
+        if not expected:
+            raise ValueError(
+                "Archived AMFI row fingerprint resolves to different normalized evidence; "
+                "refusing to reuse or mutate the immutable source observation."
+            )
+        return existing, False
+
+    candidate = NavSourceObservation(
+        scheme_id=scheme.id,
+        provider_id=provider.id,
+        provider_code=provider.code,
+        dataset=fund_type,
+        effective_date=row.nav_date,
+        retrieved_at=retrieved_at,
+        source_url=source_url,
+        raw_source_archive_id=archive.id,
+        ingestion_run_id=run.id,
+        source_record_key=row.scheme_code,
+        row_fingerprint=fingerprint,
+        raw_value=row.raw_nav_value,
+        nav=row.nav,
+        currency="INR",
+        parser_version=PARSER_VERSION,
+        validation_state="parsed",
+    )
+    return candidate, True
+
+
+def _record_nav_discrepancy(
+    db: Session,
+    *,
+    scheme: FundScheme,
+    candidate: NavSourceObservation,
+    fund_type: str,
+    currency: str,
+    archive_id: int,
+    run: IngestionRun,
+    is_new_candidate: bool,
+) -> None:
+    """Open/reopen a case and append a single event for each new source candidate."""
+    if not is_new_candidate:
+        return
+
+    case = db.scalar(
+        select(NavReconciliationCase).where(
+            NavReconciliationCase.scheme_id == scheme.id,
+            NavReconciliationCase.effective_date == candidate.effective_date,
+            NavReconciliationCase.dataset == fund_type,
+            NavReconciliationCase.currency == currency,
+        )
+    )
+    if case is None:
+        case = NavReconciliationCase(
+            scheme_id=scheme.id,
+            effective_date=candidate.effective_date,
+            dataset=fund_type,
+            currency=currency,
+            status="open",
+        )
+        db.add(case)
+        db.flush()
+    elif case.status == "resolved":
+        case.status = "reopened"
+        case.resolved_at = None
+        db.add(NavReconciliationEvent(
+            case_id=case.id,
+            source_observation_id=candidate.id,
+            event_type="reopened",
+            actor_type="service",
+            actor_subject=f"ingestion_run:{run.id}",
+            reason="A new archived source candidate conflicts with the previously resolved NAV case.",
+            details={"archive_id": archive_id, "provider_code": candidate.provider_code},
+            idempotency_key=f"amfi:{archive_id}:{candidate.row_fingerprint}:reopened",
+        ))
+
+    case.updated_at = utc_now()
+    db.add(NavReconciliationEvent(
+        case_id=case.id,
+        source_observation_id=candidate.id,
+        event_type="marked_discrepant",
+        actor_type="service",
+        actor_subject=f"ingestion_run:{run.id}",
+        reason="Incoming archived AMFI NAV differs from the retained canonical observation for the same scheme and effective date.",
+        details={
+            "incoming_nav": str(candidate.nav),
+            "currency": currency,
+            "archive_id": archive_id,
+            "provider_code": candidate.provider_code,
+        },
+        idempotency_key=f"amfi:{archive_id}:{candidate.row_fingerprint}:marked_discrepant",
+    ))
 
 
 def ingest_amfi_payload(
@@ -344,6 +470,21 @@ def ingest_amfi_payload(
                     ),
                 ))
 
+            candidate, is_new_candidate = _capture_nav_source_observation(
+                db,
+                row=row,
+                scheme=scheme,
+                provider=provider,
+                fund_type=fund_type,
+                archive=archive,
+                run=run,
+                source_url=source_url,
+                retrieved_at=retrieved_at or utc_now(),
+            )
+            if is_new_candidate:
+                db.add(candidate)
+                db.flush()
+
             observation = db.scalar(
                 select(NavObservation).where(
                     NavObservation.scheme_id == scheme.id,
@@ -362,6 +503,7 @@ def ingest_amfi_payload(
                     retrieved_at=retrieved_at or utc_now(),
                     raw_payload_ref=archive.storage_key,
                     raw_source_archive_id=archive.id,
+                    source_observation_id=candidate.id,
                     raw_value=row.raw_nav_value,
                     parser_version=PARSER_VERSION,
                     quality_state="unverified",
@@ -375,6 +517,16 @@ def ingest_amfi_payload(
                     "for the same scheme and effective date. Previous value retained pending reconciliation."
                 )
                 conflicts += 1
+                _record_nav_discrepancy(
+                    db,
+                    scheme=scheme,
+                    candidate=candidate,
+                    fund_type=fund_type,
+                    currency="INR",
+                    archive_id=archive.id,
+                    run=run,
+                    is_new_candidate=is_new_candidate,
+                )
                 db.add(DataQualityCheck(
                     provider_code=provider_code,
                     dataset=dataset,
@@ -397,7 +549,7 @@ def ingest_amfi_payload(
             entity_id=run.id,
             status="passed",
             severity="info",
-            message="Scheme metadata, identifier history, and NAV observations were persisted atomically.",
+            message="Scheme metadata, identifier history, immutable NAV source evidence, reconciliation events, and canonical NAV observations were persisted atomically.",
             observed_value=str(records_written),
             expected_value="all accepted rows committed without partial writes",
             ingestion_run_id=run.id,

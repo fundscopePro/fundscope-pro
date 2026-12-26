@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
-from app.models import DataQualityCheck, FundScheme, IngestionRun, NavObservation, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot
+from app.models import (DataQualityCheck, FundScheme, IngestionRun, NavObservation, NavSourceObservation, NavReconciliationCase, NavReconciliationEvent, Provider, RawSourceArchive, SchemeIdentifier, SchemeMetadataSnapshot)
 from app.providers.raw_archive import LocalRawArchive
 from app.services.amfi_ingestion import ingest_amfi_payload
 
@@ -42,6 +42,14 @@ def test_ingests_mf_and_sif_payloads_with_source_traceability(tmp_path, fund_typ
         assert scheme.fund_type == fund_type
         assert observation.raw_payload_ref == result.archive_key
         assert observation.raw_source_archive_id is not None
+        source_observation = db.scalar(select(NavSourceObservation))
+        assert source_observation is not None
+        assert source_observation.scheme_id == scheme.id
+        assert source_observation.provider_id == observation.provider_id
+        assert source_observation.raw_source_archive_id == observation.raw_source_archive_id
+        assert source_observation.dataset == fund_type
+        assert observation.source_observation_id == source_observation.id
+        assert source_observation.validation_state == "parsed"
         assert observation.quality_state == "unverified"
         assert observation.raw_value == "12.3456" if fund_type == "mutual_fund" else observation.raw_value == "10.9975"
         assert observation.effective_date == date(2026, 12, 18)
@@ -60,6 +68,8 @@ def test_repeated_payload_does_not_duplicate_schemes_or_navs(tmp_path):
         assert second.records_written == 0
         assert db.query(FundScheme).count() == 1
         assert db.query(NavObservation).count() == 1
+        assert db.query(NavSourceObservation).count() == 1
+        assert db.query(NavReconciliationEvent).count() == 0
         assert db.query(Provider).count() == 1
 
 
@@ -96,6 +106,21 @@ def test_changed_nav_is_flagged_not_silently_overwritten(tmp_path):
         assert result.status == "completed_with_warnings"
         assert Decimal(observation.nav) == Decimal("12.345600")
         assert observation.quality_state == "discrepancy"
+        source_observations = db.scalars(
+            select(NavSourceObservation).order_by(NavSourceObservation.id)
+        ).all()
+        assert len(source_observations) == 2
+        assert observation.source_observation_id == source_observations[0].id
+        assert source_observations[1].nav == Decimal("12.999900")
+        case = db.scalar(select(NavReconciliationCase))
+        assert case is not None
+        assert case.status == "open"
+        events = db.scalars(select(NavReconciliationEvent)).all()
+        assert len(events) == 1
+        assert events[0].event_type == "marked_discrepant"
+        assert events[0].source_observation_id == source_observations[1].id
+        assert events[0].actor_type == "service"
+        assert events[0].reason
         conflict_checks = db.scalars(
             select(DataQualityCheck).where(
                 DataQualityCheck.check_type == "nav_value_conflict"
@@ -117,6 +142,8 @@ def test_invalid_payload_is_archived_but_creates_failed_run_without_navs(tmp_pat
             )
         assert db.query(IngestionRun).one().status == "failed"
         assert db.query(NavObservation).count() == 0
+        assert db.query(NavSourceObservation).count() == 0
+        assert db.query(NavReconciliationEvent).count() == 0
 
 
 
@@ -209,6 +236,9 @@ def test_archive_failure_is_recorded_as_failed_run_without_financial_writes():
         assert db.query(RawSourceArchive).count() == 0
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
+        assert db.query(NavSourceObservation).count() == 0
+        assert db.query(NavReconciliationCase).count() == 0
+        assert db.query(NavReconciliationEvent).count() == 0
 
 
 
@@ -253,6 +283,9 @@ def test_mid_transaction_failure_rolls_back_all_schemes_and_navs_but_keeps_archi
         assert db.query(RawSourceArchive).count() == 1
         assert db.query(FundScheme).count() == 0
         assert db.query(NavObservation).count() == 0
+        assert db.query(NavSourceObservation).count() == 0
+        assert db.query(NavReconciliationCase).count() == 0
+        assert db.query(NavReconciliationEvent).count() == 0
 
 
 
@@ -477,3 +510,52 @@ def test_successful_ingestion_persists_quality_checks_linked_to_run(tmp_path):
         assert all(check.status == "passed" for check in checks)
         assert all(check.entity_type == "ingestion_run" for check in checks)
 
+
+
+
+def test_conflicting_archive_replay_does_not_duplicate_candidates_or_events(tmp_path):
+    changed = MF_FEED.replace("12.3456", "12.9999").encode()
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        first_conflict = ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=changed
+        )
+        replay = ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=changed
+        )
+
+        assert first_conflict.conflicts == 1
+        assert replay.conflicts == 1
+        assert db.query(NavSourceObservation).count() == 2
+        assert db.query(NavReconciliationCase).count() == 1
+        assert db.query(NavReconciliationEvent).count() == 1
+
+
+def test_new_conflicting_candidate_reopens_a_resolved_case_with_a_new_event(tmp_path):
+    changed = MF_FEED.replace("12.3456", "12.9999").encode()
+    changed_again = MF_FEED.replace("12.3456", "13.1111").encode()
+    with make_session() as db:
+        store = LocalRawArchive(tmp_path)
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=MF_FEED.encode())
+        ingest_amfi_payload(db, store, fund_type="mutual_fund", payload=changed)
+        case = db.scalar(select(NavReconciliationCase))
+        case.status = "resolved"
+        case.resolved_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        db.commit()
+
+        ingest_amfi_payload(
+            db, store, fund_type="mutual_fund", payload=changed_again
+        )
+
+        db.refresh(case)
+        assert case.status == "reopened"
+        assert case.resolved_at is None
+        events = db.scalars(
+            select(NavReconciliationEvent).order_by(NavReconciliationEvent.id)
+        ).all()
+        assert [event.event_type for event in events] == [
+            "marked_discrepant", "reopened", "marked_discrepant"
+        ]
+        assert all(event.reason for event in events)
+        assert db.query(NavSourceObservation).count() == 3
