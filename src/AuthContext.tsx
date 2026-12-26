@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             typeof role === "string" && allowedRoles.includes(role),
           )
         : [];
-      setRoles([...new Set(serverRoles)].sort());
+      setRoles(Array.from(new Set<string>(serverRoles)).sort());
       setBackendStatus("verified");
     }).catch((reason: unknown) => {
       if (reason instanceof Error && reason.name === "AbortError") return;
