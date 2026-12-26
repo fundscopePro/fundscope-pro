@@ -19,6 +19,9 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
         "ingestion_runs",
         "raw_source_archives",
         "data_quality_checks",
+        "nav_source_observations",
+        "nav_reconciliation_cases",
+        "nav_reconciliation_events",
     )
     privileges = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN")
 
@@ -47,7 +50,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
 
         # Existing function grants, including PostgreSQL's implicit PUBLIC
         # execution privilege, are revoked.
-        for function in ("security_existing_function_test()",):
+        for function in ("security_existing_function_test()", "reject_nav_evidence_mutation()"):
             for role in ("anon", "authenticated"):
                 allowed = connection.execute(
                     text("SELECT has_function_privilege(:role, :function_name, 'EXECUTE')"),
@@ -149,5 +152,96 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 "public.security_default_postgres_function_test()"
             )
         )
+
+    engine.dispose()
+
+
+
+@pytest.mark.skipif(
+    not os.getenv("FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"),
+    reason="requires the dedicated PostgreSQL security CI database",
+)
+def test_nav_source_evidence_and_reconciliation_events_are_database_immutable():
+    from sqlalchemy.exc import DBAPIError
+
+    engine = create_engine(os.environ["FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"])
+    with engine.begin() as connection:
+        provider_id = connection.execute(
+            text(
+                "INSERT INTO providers (code, name, authority, enabled) "
+                "VALUES ('IMMUTABILITY_TEST', 'Immutability Test', 'primary', true) "
+                "RETURNING id"
+            )
+        ).scalar_one()
+        scheme_id = connection.execute(
+            text(
+                "INSERT INTO fund_schemes "
+                "(provider_id, provider_scheme_code, name, fund_type, active) "
+                "VALUES (:provider_id, 'IMMUTABILITY-001', 'Immutability Test Scheme', "
+                "'mutual_fund', true) RETURNING id"
+            ),
+            {"provider_id": provider_id},
+        ).scalar_one()
+        archive_id = connection.execute(
+            text(
+                "INSERT INTO raw_source_archives "
+                "(provider_code, dataset, source_url, retrieved_at, content_sha256, "
+                "byte_size, storage_key, parser_version) "
+                "VALUES ('IMMUTABILITY_TEST', 'mutual_fund', "
+                "'https://provider.example/nav.txt', now(), :sha, 100, "
+                "'security-test/immutable.txt', '1') RETURNING id"
+            ),
+            {"sha": "c" * 64},
+        ).scalar_one()
+        observation_id = connection.execute(
+            text(
+                "INSERT INTO nav_source_observations "
+                "(scheme_id, provider_id, provider_code, dataset, effective_date, "
+                "retrieved_at, source_url, raw_source_archive_id, row_fingerprint, "
+                "raw_value, nav, currency, parser_version) "
+                "VALUES (:scheme_id, :provider_id, 'IMMUTABILITY_TEST', 'mutual_fund', "
+                "DATE '2026-12-01', now(), 'https://provider.example/nav.txt', "
+                ":archive_id, :fingerprint, '12.3456', 12.3456, 'INR', '1') "
+                "RETURNING id"
+            ),
+            {
+                "scheme_id": scheme_id,
+                "provider_id": provider_id,
+                "archive_id": archive_id,
+                "fingerprint": "d" * 64,
+            },
+        ).scalar_one()
+        case_id = connection.execute(
+            text(
+                "INSERT INTO nav_reconciliation_cases "
+                "(scheme_id, effective_date, dataset, currency, status) "
+                "VALUES (:scheme_id, DATE '2026-12-01', 'mutual_fund', 'INR', 'open') "
+                "RETURNING id"
+            ),
+            {"scheme_id": scheme_id},
+        ).scalar_one()
+        event_id = connection.execute(
+            text(
+                "INSERT INTO nav_reconciliation_events "
+                "(case_id, source_observation_id, event_type, actor_type, actor_subject) "
+                "VALUES (:case_id, :observation_id, 'candidate_added', 'system', "
+                "'security-test') RETURNING id"
+            ),
+            {"case_id": case_id, "observation_id": observation_id},
+        ).scalar_one()
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE nav_source_observations SET nav = 99 WHERE id = :id"),
+                {"id": observation_id},
+            )
+
+    with pytest.raises(DBAPIError):
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM nav_reconciliation_events WHERE id = :id"),
+                {"id": event_id},
+            )
 
     engine.dispose()
