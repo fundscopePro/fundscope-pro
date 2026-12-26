@@ -92,3 +92,72 @@ def get_current_user(
     # Product roles and tenant membership must come from server-owned records.
     email = user.get("email")
     return {"id": user_id, "email": email if isinstance(email, str) else None}
+
+
+class SupabaseAdminUnavailable(Exception):
+    """The Supabase Auth Admin API could not verify a target account."""
+
+
+class SupabaseUserNotFound(Exception):
+    """The requested Auth user does not exist."""
+
+
+class SupabaseUserNotEligible(Exception):
+    """The target account is anonymous or has no confirmed identity."""
+
+
+def get_supabase_user_for_role_assignment(user_id: str) -> dict[str, str | None]:
+    """Verify a target account exists and has a confirmed, non-anonymous identity."""
+    try:
+        normalized_id = str(UUID(str(user_id)))
+    except (ValueError, TypeError, AttributeError):
+        raise SupabaseUserNotFound("The target user ID is invalid.") from None
+
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise SupabaseAdminUnavailable("Supabase Auth administration is not configured.")
+
+    key = settings.supabase_service_role_key
+    headers = {"apikey": key}
+    # Legacy service_role JWT keys also need a bearer claim for Auth admin routes.
+    # New sb_secret_ keys authenticate through the apikey header alone.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+
+    try:
+        response = httpx.get(
+            f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{normalized_id}",
+            headers=headers,
+            timeout=_AUTH_TIMEOUT_SECONDS,
+        )
+    except httpx.HTTPError:
+        raise SupabaseAdminUnavailable("Supabase Auth Admin API is temporarily unavailable.") from None
+
+    if response.status_code == 404:
+        raise SupabaseUserNotFound("The target user does not exist in Supabase Auth.")
+    if response.status_code != 200:
+        raise SupabaseAdminUnavailable(
+            "Supabase Auth Admin API could not verify the target user."
+        )
+
+    try:
+        payload = response.json()
+        user = payload.get("user", payload) if isinstance(payload, dict) else None
+        if not isinstance(user, dict) or str(UUID(str(user["id"]))) != normalized_id:
+            raise ValueError("Unexpected Auth user response.")
+    except (ValueError, TypeError, KeyError):
+        raise SupabaseAdminUnavailable(
+            "Supabase Auth Admin API returned an invalid user response."
+        ) from None
+
+    if user.get("is_anonymous") is True:
+        raise SupabaseUserNotEligible("Anonymous accounts cannot receive platform roles.")
+    if not user.get("email_confirmed_at") and not user.get("phone_confirmed_at"):
+        raise SupabaseUserNotEligible(
+            "The target account must confirm its email address or phone before receiving a platform role."
+        )
+
+    email = user.get("email")
+    return {
+        "id": normalized_id,
+        "email": email if isinstance(email, str) else None,
+    }
