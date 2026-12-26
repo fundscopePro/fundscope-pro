@@ -92,6 +92,9 @@ class NavObservation(Base):
     raw_source_archive_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_source_archives.id", ondelete="SET NULL"), index=True
     )
+    source_observation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("nav_source_observations.id", ondelete="SET NULL"), index=True
+    )
     raw_value: Mapped[str] = mapped_column(String(80))
     parser_version: Mapped[str] = mapped_column(String(40), default="1")
     quality_state: Mapped[str] = mapped_column(String(30), default="unverified", index=True)
