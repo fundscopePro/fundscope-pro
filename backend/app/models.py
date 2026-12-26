@@ -288,7 +288,7 @@ class PlatformRoleEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Kept as an immutable UUID rather than cascading to auth.users: role audit
     # history must survive account deletion and Auth-provider lifecycle changes.
-    target_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, index=True)
+    target_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     role_code: Mapped[str] = mapped_column(String(40), nullable=False)
     event_type: Mapped[str] = mapped_column(String(20), nullable=False)
     actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
