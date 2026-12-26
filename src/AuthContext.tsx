@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const controller = new AbortController();
     const apiBase = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\/$/, "");
+    setRoles([]);
     setBackendStatus("checking");
     fetch(`${apiBase}/api/v1/auth/me`, {
       signal: controller.signal,
