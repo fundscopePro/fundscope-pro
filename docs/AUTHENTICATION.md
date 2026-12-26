@@ -26,11 +26,17 @@ Copy `.env.example` to `.env` locally and set:
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 - `VITE_API_BASE_URL`
 
+The first two values are already configured in Vercel for all three built-in environments; the local `.env` file is still needed for local development.
+
 The Supabase publishable key is designed for browser use. Never put `SUPABASE_SERVICE_ROLE_KEY`, database credentials, or Supabase secret keys in any `VITE_*` variable.
 
 ### Backend (server-only)
 
 Render already has the project `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` configured. Keep the service-role key server-side and do not copy it into GitHub source, frontend variables, or browser requests.
+
+## Deployment configuration already prepared
+
+The Vercel project `fundscope-pro` now has `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` configured for Production, Preview and Development. Both are public frontend values; no service-role or database secret was added to Vercel browser configuration. A new Vercel deployment is still required before the production site uses these settings.
 
 ## Supabase Dashboard setup required before live sign-up
 
