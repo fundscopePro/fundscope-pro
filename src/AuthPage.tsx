@@ -4,13 +4,9 @@ import { useAuth } from "./AuthContext";
 import { supabase } from "./lib/supabase";
 
 type AuthMode = "signin" | "signup" | "forgot" | "update";
-type BackendCheck = "idle" | "checking" | "verified" | "unavailable" | "rejected";
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://fundscope-pro-api.onrender.com").replace(/\/$/, "");
-
 export function AuthPage({ onBack }: { onBack: () => void }) {
   const {
-    user, session, loading, configured, recovery, authError, signOut, finishRecovery,
+    user, loading, configured, recovery, authError, signOut, finishRecovery, roles, backendStatus,
   } = useAuth();
   const [mode, setMode] = useState<AuthMode>(recovery ? "update" : "signin");
   const [email, setEmail] = useState("");
@@ -19,35 +15,12 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [backendCheck, setBackendCheck] = useState<BackendCheck>("idle");
 
   useEffect(() => {
     if (recovery) setMode("update");
   }, [recovery]);
 
-  useEffect(() => {
-    if (!user || !session?.access_token) {
-      setBackendCheck("idle");
-      return;
-    }
-    const controller = new AbortController();
-    setBackendCheck("checking");
-    fetch(`${API_BASE}/api/v1/auth/me`, {
-      signal: controller.signal,
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    }).then((response) => {
-      if (response.ok) setBackendCheck("verified");
-      else if (response.status === 401 || response.status === 403) setBackendCheck("rejected");
-      else setBackendCheck("unavailable");
-    }).catch((reason: unknown) => {
-      if (reason instanceof Error && reason.name === "AbortError") return;
-      setBackendCheck("unavailable");
-    });
-    return () => controller.abort();
-  }, [user?.id, session?.access_token]);
+
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,7 +86,6 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
     try {
       await signOut();
       setMessage("You have signed out.");
-      setBackendCheck("idle");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Sign out failed.");
     } finally {
@@ -153,18 +125,18 @@ export function AuthPage({ onBack }: { onBack: () => void }) {
             <div><strong>{user.email || "Email not available"}</strong><small>{user.email_confirmed_at ? "Email confirmed" : "Email confirmation pending"}</small></div>
           </div>
           <div className="auth-status-row">
-            {backendCheck === "verified" ? <CheckCircle2 size={16}/> : backendCheck === "checking" ? <ShieldCheck size={16}/> : <AlertCircle size={16}/>}
+            {backendStatus === "verified" ? <CheckCircle2 size={16}/> : backendStatus === "checking" ? <ShieldCheck size={16}/> : <AlertCircle size={16}/>}
             <span>
-              {backendCheck === "verified" ? "Backend verified this access token with Supabase Auth."
-                : backendCheck === "checking" ? "Verifying account with the Fundscope API…"
-                : backendCheck === "rejected" ? "The API rejected this session. Sign in again or contact support."
+              {backendStatus === "verified" ? "Backend verified this access token with Supabase Auth."
+                : backendStatus === "checking" ? "Verifying account with the Fundscope API…"
+                : backendStatus === "rejected" ? "The API rejected this session. Sign in again or contact support."
                 : "The API identity check is unavailable. Private API features remain locked until verification succeeds."}
             </span>
           </div>
           {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
-          {authError && <div className="auth-message auth-error"><AlertCircle size={15}/>{authError}</div>}
           {error && <div className="auth-message auth-error"><AlertCircle size={15}/>{error}</div>}
           {message && <div className="auth-message auth-success"><CheckCircle2 size={15}/>{message}</div>}
+          <div className="account-role-list"><strong>Server-assigned roles</strong><span>{roles.length ? roles.join(" · ").replace(/_/g, " ") : "No privileged roles assigned"}</span></div>
           <div className="auth-button-row">
             <button className="secondary-action" onClick={onBack}><ArrowLeft size={14}/> Back to research</button>
             <button className="auth-submit auth-signout" onClick={handleSignOut} disabled={busy}>{busy ? "Signing out…" : "Sign out"}</button>

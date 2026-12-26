@@ -5,13 +5,14 @@ import { FundCompare } from "./FundCompare";
 import { ResearchLab } from "./ResearchLab";
 import { LearnCenter } from "./LearnCenter";
 import { OverviewDashboard } from "./OverviewDashboard";
+import { DataStewardWorkspace } from "./DataStewardWorkspace";
 import { AuthPage } from "./AuthPage";
 import { useAuth } from "./AuthContext";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown,
   CircleHelp, Database, FileText, Filter, Gauge, LayoutDashboard,
   Menu, Search, ShieldCheck, SlidersHorizontal, Sparkles, Wallet,
-  X, Layers3, UserRound
+  X, Layers3, UserRound, ClipboardCheck
 } from "lucide-react";
 
 const navigation = [
@@ -24,6 +25,7 @@ const navigation = [
   { label: "Research Lab", group: "RESEARCH", icon: Gauge },
   { label: "Data Transparency", group: "PLATFORM", icon: ShieldCheck },
   { label: "Learn", group: "PLATFORM", icon: BookOpen },
+  { label: "Data Steward", group: "PLATFORM", icon: ClipboardCheck },
 ];
 
 const descriptions: Record<string, string> = {
@@ -35,16 +37,19 @@ const descriptions: Record<string, string> = {
   "Research Lab": "Review reproducible performance and risk methodologies, required inputs and data-readiness gates before numerical analytics are enabled.",
   "Data Transparency": "Understand data sources, freshness, quality states, methodology and known limitations.",
   "Learn": "Build your understanding of mutual funds, SIFs, risk measures and research terminology.",
+  "Data Steward": "Review source discrepancies with immutable decisions and evidence provenance.",
 };
 
 function App() {
-  const { user } = useAuth();
+  const { user, roles } = useAuth();
+  const hasStewardAccess = roles.includes("data_steward") || roles.includes("platform_admin");
   const [active, setActive] = useState("Overview");
   const [globalQuery, setGlobalQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const activeDescription = descriptions[active];
 
   const selectPage = (label: string) => {
+    if (label === "Data Steward" && !hasStewardAccess) return;
     setActive(label);
     setMenuOpen(false);
   };
@@ -61,7 +66,7 @@ function App() {
         {["WORKSPACE", "RESEARCH", "PLATFORM"].map((group) => (
           <div className="nav-group" key={group}>
             <div className="nav-label">{group}</div>
-            {navigation.filter(item => item.group === group).map(({label, icon: Icon}) => (
+            {navigation.filter(item => item.group === group && (item.label !== "Data Steward" || hasStewardAccess)).map(({label, icon: Icon}) => (
               <button key={label} className={`nav-item ${active === label ? "active" : ""}`} onClick={() => selectPage(label)}>
                 <Icon size={17}/><span>{label}</span>{label === "Overview" && <i className="nav-dot"/>}
               </button>
@@ -105,6 +110,8 @@ function App() {
             <TransparencyDashboard />
           ) : active === "Learn" ? (
             <LearnCenter />
+          ) : active === "Data Steward" && hasStewardAccess ? (
+            <DataStewardWorkspace />
           ) : active === "Research Lab" ? (
             <ResearchLab />
           ) : active === "Compare" ? (
