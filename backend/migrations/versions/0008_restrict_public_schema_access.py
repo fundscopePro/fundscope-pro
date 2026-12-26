@@ -21,6 +21,7 @@ _PUBLIC_TABLES = (
     "ingestion_runs",
     "raw_source_archives",
     "data_quality_checks",
+    "scheme_metadata_snapshots",
 )
 
 

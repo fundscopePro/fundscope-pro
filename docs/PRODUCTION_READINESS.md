@@ -15,8 +15,8 @@
 ### Production database
 
 - A read-only query on 2026-12-26 confirmed production Alembic revision: `0003_data_quality_checks`.
-- Migrations `0004–0010` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
-- The pending migrations include historical scheme/identifier metadata, archive provenance links and backfill, privilege/RLS hardening, immutable NAV source-observation/reconciliation tables, and immutable platform-role events.
+- Migrations `0004–0011` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
+- The pending migrations include historical scheme/identifier metadata, archive provenance links and backfill, privilege/RLS hardening, immutable NAV source-observation/reconciliation tables, immutable platform-role events, and RLS plus database-enforced immutability for scheme metadata history.
 - Do not deploy the current backend before the required production migrations are applied and verified. Do not apply migrations without explicit owner approval.
 - Private Supabase Storage bucket `raw-provider-archives` and its archive adapter are configured. A previous non-writing connectivity preflight confirmed database and storage reachability without fetching AMFI data or writing financial records.
 
@@ -40,8 +40,8 @@
 
 ## Required release sequence
 
-1. **Owner review:** review migrations `0004–0010`, backup/PITR state, migration rollback plan and source-licensing position.
-2. **Explicit migration authorization:** obtain a clear owner approval to apply production schema migrations `0004–0010`. A generic “continue” is not authorization.
+1. **Owner review:** review migrations `0004–0011`, backup/PITR state, migration rollback plan and source-licensing position.
+2. **Explicit migration authorization:** obtain a clear owner approval to apply production schema migrations `0004–0011`. A generic “continue” is not authorization.
 3. **Apply and verify migrations:** run the existing protected production migration workflow; verify Alembic head and database ACL/RLS/function privileges using read-only checks.
 4. **Backend release:** deploy the current backend to Render only after schema verification; verify CORS, `/health`, `/readyz`, Auth identity endpoint and protected-role endpoints. Confirm that the deployed commit matches main.
 5. **Supabase Auth dashboard:** owner verifies Site URL, redirect allow-list, email confirmation and custom SMTP delivery.
@@ -55,6 +55,6 @@
 
 - Production's last verified schema is still revision `0003_data_quality_checks`; the hardening migration `0008_public_schema_acl` is not live. Earlier read-only inspection found RLS enabled without policies on the then-current public application tables, while `anon` and `authenticated` retained broad table/sequence/function grants, including TRUNCATE. This is a least-privilege gap, not proof of a public data disclosure.
 - Migration `0008` in main enables RLS, revokes direct client grants, removes unsafe defaults for application-created objects and closes inherited `PUBLIC EXECUTE` on existing and future app-owned public functions. PostgreSQL 17 CI tests verify these controls, but production is not hardened until the migration is applied and independently checked.
-- Migrations `0009` and `0010` add immutable NAV evidence/reconciliation history and immutable role-assignment history. Their production behavior is not active until migration approval and backend release.
+- Migrations `0009` and `0010` add immutable NAV evidence/reconciliation history and immutable role-assignment history. Migration `0011` additionally protects the earlier `scheme_metadata_snapshots` table with RLS, revoked client privileges, and update/delete/truncate protection. Their production behavior is not active until migration approval and backend release.
 - GitHub main branch protection/ruleset enforcement was last inspected as incomplete. Configure required checks and review protections before public production launch; repository protection changes require owner authorization.
 - No production database schema change, financial-data ingestion, or backend release is performed by this readiness document.
