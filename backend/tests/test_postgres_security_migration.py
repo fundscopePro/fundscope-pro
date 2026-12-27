@@ -339,3 +339,30 @@ def test_platform_role_events_cannot_be_truncated():
             connection.execute(text("TRUNCATE TABLE platform_role_events"))
 
     engine.dispose()
+
+
+@pytest.mark.skipif(
+    not os.getenv("FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"),
+    reason="requires the dedicated PostgreSQL security CI database",
+)
+def test_provider_code_uses_only_the_constraint_backed_unique_index():
+    engine = create_engine(os.environ["FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"])
+    with engine.connect() as connection:
+        redundant_index = connection.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_indexes "
+                "WHERE schemaname = 'public' AND tablename = 'providers' "
+                "AND indexname = 'ix_providers_code')"
+            )
+        ).scalar_one()
+        constraint_index = connection.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_constraint "
+                "WHERE conrelid = 'public.providers'::regclass "
+                "AND conname = 'uq_providers_code' AND contype = 'u')"
+            )
+        ).scalar_one()
+
+    assert redundant_index is False
+    assert constraint_index is True
+    engine.dispose()
