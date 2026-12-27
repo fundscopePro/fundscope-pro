@@ -14,7 +14,10 @@
 
 ### Production database
 
-- A read-only query on 2026-12-26 confirmed production Alembic revision: `0003_data_quality_checks`.
+- A read-only query on 2026-12-27 confirmed production Alembic revision: `0003_data_quality_checks`.
+- The Supabase project is on the Free plan, so automatic daily database backups and PITR are not included. An owner-triggered encrypted logical-backup workflow is provided at `.github/workflows/production-db-backup.yml`; see `docs/PRODUCTION_BACKUP_RUNBOOK.md`. It must be run successfully and its artifact retained before production migration.
+- The logical-backup workflow exports roles, user-managed schema and data, encrypts the archive, and uploads only the encrypted artifact. It refuses to proceed if Auth users or Storage objects exist because the Supabase CLI dump excludes managed Auth/Storage schemas and object bytes. The 2026-12-27 read-only inventory found 0 Auth users, 0 Storage objects, 1 private bucket (`raw-provider-archives`), and zero rows in the application data tables. Bucket configuration is recorded in the encrypted manifest.
+- This logical backup is not a complete Supabase project clone or a restore drill; it excludes project settings, Auth provider settings, API keys, Edge Functions, secrets and Storage object bytes. A separate isolated restore drill remains a production-readiness requirement.
 - Migrations `0004–0012` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
 - The pending migrations include historical scheme/identifier metadata, archive provenance links and backfill, privilege/RLS hardening, immutable NAV source-observation/reconciliation tables, immutable platform-role events, and RLS plus database-enforced immutability for scheme metadata history.
 - Do not deploy the current backend before the required production migrations are applied and verified. Do not apply migrations without explicit owner approval.
@@ -42,7 +45,7 @@
 
 1. **Owner review:** review migrations `0004–0011`, backup/PITR state, migration rollback plan and source-licensing position.
 2. **Explicit migration authorization:** obtain a clear owner approval to apply production schema migrations `0004–0011`. A generic “continue” is not authorization.
-3. **Backup confirmation:** verify a current recoverable backup/PITR point and record the recovery procedure before dispatch.
+3. **Backup confirmation:** run the owner-triggered `Production database backup` workflow from `main` (after adding the `BACKUP_ENCRYPTION_PASSPHRASE` secret to the GitHub `production` environment), inspect the GitHub Actions summary for the captured revision and successful GPG/SHA-256 verification, download and retain the encrypted artifact plus checksum sidecar, and keep the passphrase separately. Confirm the summary revision matches the live database; no local terminal is required. Follow `docs/PRODUCTION_BACKUP_RUNBOOK.md`.
 4. **Apply and verify migrations:** manually dispatch the production workflow from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, provide a change reason, and pass the protected `production` environment. The workflow refuses to run unless the current revision is exactly `0003_data_quality_checks`, applies Alembic head `0011_scheme_metadata_hardening`, and verifies that exact head afterward.
 5. **Backend release:** deploy the current backend to Render only after schema verification; verify CORS, `/health`, `/readyz`, Auth identity endpoint and protected-role endpoints. Confirm that the deployed commit matches main.
 6. **Supabase Auth dashboard:** owner verifies Site URL, redirect allow-list, email confirmation and custom SMTP delivery.
