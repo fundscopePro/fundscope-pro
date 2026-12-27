@@ -122,6 +122,15 @@ jobs:
               f"revision={revisions[0]}, auth_users=0, storage_objects=0, "
               f"storage_buckets={len(buckets)}"
           )
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as summary:
+                  summary.write("\n## Read-only database inventory\n")
+                  summary.write(f"- Alembic revision: {revisions[0]}\n")
+                  summary.write(f"- PostgreSQL version: {postgres_version}\n")
+                  summary.write(f"- Auth users: {auth_users}\n")
+                  summary.write(f"- Storage objects: {storage_objects}\n")
+                  summary.write(f"- Storage buckets: {len(buckets)}\n")
           PY
 
       - name: Export database roles, schema and data
@@ -176,6 +185,9 @@ jobs:
             --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \
             --decrypt fundscope-production-backup.tar.gz.gpg | tar -tzf - >/dev/null
           sha256sum fundscope-production-backup.tar.gz.gpg > fundscope-production-backup.tar.gz.gpg.sha256
+          checksum="$(cut -d ' ' -f 1 fundscope-production-backup.tar.gz.gpg.sha256)"
+          echo "- Encrypted archive SHA-256: $checksum" >> "$GITHUB_STEP_SUMMARY"
+          echo "- GPG authenticated decryption and archive verification: passed" >> "$GITHUB_STEP_SUMMARY"
           rm -f roles.sql schema.sql data.sql backup-manifest.json RESTORE.md fundscope-production-backup.tar.gz
 
       - name: Upload encrypted backup artifact
