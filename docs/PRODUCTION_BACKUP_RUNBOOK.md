@@ -21,7 +21,7 @@ Keep this passphrase separate from the backup artifact. Never commit it, paste i
 2. Select **Production database backup**.
 3. Choose **Run workflow**, select branch `main`, enter `BACKUP`, and run it.
 4. Wait for the workflow to complete successfully.
-5. Download the `fundscope-production-backup-<run-id>` artifact and store the encrypted `.tar.gz.enc` file somewhere separate from GitHub. Retain its `.sha256` sidecar and the passphrase separately.
+5. Download the `fundscope-production-backup-<run-id>` artifact and store the encrypted `.tar.gz.gpg` file somewhere separate from GitHub. Retain its `.sha256` sidecar and the passphrase separately. The archive uses GPG symmetric AES-256 encryption with integrity protection.
 
 The artifact expires after 30 days, so download it promptly.
 
@@ -40,7 +40,7 @@ It does not contain Supabase project settings, Auth provider configuration, API 
 
 ## Migration gate
 
-Only after the backup workflow succeeds, the owner downloads and retains the encrypted artifact, checks its SHA-256 sidecar, decrypts it using the separately stored passphrase, and confirms the manifest revision matches the live production revision.
+Only after the backup workflow succeeds, the owner downloads and retains the encrypted artifact, checks its SHA-256 sidecar with `sha256sum -c fundscope-production-backup.tar.gz.gpg.sha256`, decrypts it with GPG using the separately stored passphrase, and confirms the manifest revision matches the live production revision.
 
 Then, and only then, the owner may manually dispatch **Production database migration** from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, and provide a meaningful change reason. That workflow independently verifies the live starting revision is exactly `0003_data_quality_checks` and the repository head is `0011_scheme_metadata_hardening`.
 
