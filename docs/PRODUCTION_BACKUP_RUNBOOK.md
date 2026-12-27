@@ -21,7 +21,7 @@ Keep this passphrase separate from the backup artifact. Never commit it, paste i
 2. Select **Production database backup**.
 3. Choose **Run workflow**, select branch `main`, enter `BACKUP`, and run it.
 4. Wait for the workflow to complete successfully.
-5. Download the `fundscope-production-backup-<run-id>` artifact and store the encrypted `.tar.gz.gpg` file somewhere separate from GitHub. Retain its `.sha256` sidecar and the passphrase separately. The archive uses GPG symmetric AES-256 encryption with integrity protection.
+5. Download the `fundscope-production-backup-<run-id>` artifact and store the encrypted `.tar.gz.gpg` file somewhere separate from GitHub. Retain its `.sha256` sidecar and the passphrase separately. The archive uses GPG symmetric AES-256 encryption with integrity protection. The workflow itself verifies decryption, archive integrity and SHA-256; you do not need to install GPG or use a terminal on your PC just to keep the backup.
 
 The artifact expires after 30 days, so download it promptly.
 
@@ -40,7 +40,7 @@ It does not contain Supabase project settings, Auth provider configuration, API 
 
 ## Migration gate
 
-Only after the backup workflow succeeds, the owner downloads and retains the encrypted artifact, checks its SHA-256 sidecar with `sha256sum -c fundscope-production-backup.tar.gz.gpg.sha256`, decrypts it with GPG using the separately stored passphrase, and confirms the manifest revision matches the live production revision.
+Only after the backup workflow succeeds, the owner checks the GitHub Actions summary for the captured Alembic revision and successful GPG/SHA-256 verification, downloads and retains the encrypted artifact plus its sidecar, and keeps the passphrase separately. Confirm the summary revision matches the live production revision. No local terminal is required for this verification.
 
 Then, and only then, the owner may manually dispatch **Production database migration** from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, and provide a meaningful change reason. That workflow independently verifies the live starting revision is exactly `0003_data_quality_checks` and the repository head is `0011_scheme_metadata_hardening`.
 
