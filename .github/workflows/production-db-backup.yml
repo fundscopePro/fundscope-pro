@@ -49,15 +49,17 @@ jobs:
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
-          if [ -z "${DATABASE_URL:-}" ]; then
+          database_url="${DATABASE_URL:-}"
+          backup_passphrase="${BACKUP_ENCRYPTION_PASSPHRASE:-}"
+          if [ -z "$database_url" ]; then
             echo "::error::Production environment secret PRODUCTION_DATABASE_URL is missing."
             exit 1
           fi
-          case "$DATABASE_URL" in
+          case "$database_url" in
             postgresql://*|postgresql+psycopg://*) ;;
             *) echo "::error::PRODUCTION_DATABASE_URL must be a PostgreSQL URI."; exit 1 ;;
           esac
-          if [ "${#BACKUP_ENCRYPTION_PASSPHRASE}" -lt 32 ]; then
+          if [ "${#backup_passphrase}" -lt 32 ]; then
             echo "::error::BACKUP_ENCRYPTION_PASSPHRASE must be at least 32 characters."
             exit 1
           fi
