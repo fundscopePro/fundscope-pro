@@ -15,7 +15,7 @@
 ### Production database
 
 - A read-only query on 2026-12-26 confirmed production Alembic revision: `0003_data_quality_checks`.
-- Migrations `0004–0011` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
+- Migrations `0004–0012` are merged in main and pass the repository's SQLite migration tests and PostgreSQL 17 security CI, but **none has been applied to production**.
 - The pending migrations include historical scheme/identifier metadata, archive provenance links and backfill, privilege/RLS hardening, immutable NAV source-observation/reconciliation tables, immutable platform-role events, and RLS plus database-enforced immutability for scheme metadata history.
 - Do not deploy the current backend before the required production migrations are applied and verified. Do not apply migrations without explicit owner approval.
 - Private Supabase Storage bucket `raw-provider-archives` and its archive adapter are configured. A previous non-writing connectivity preflight confirmed database and storage reachability without fetching AMFI data or writing financial records.
