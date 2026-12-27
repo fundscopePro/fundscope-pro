@@ -97,7 +97,7 @@ jobs:
             create_status="$(curl -sS -o "$RUNNER_TEMP/create-bucket.json" -w '%{http_code}' \
               -X POST "$SUPABASE_URL/storage/v1/bucket" \
               "${auth_args[@]}" -H 'Content-Type: application/json' \
-              --data '{"id":"database-backups","name":"database-backups","public":false,"file_size_limit":1073741824}')"
+              --data '{"id":"database-backups","name":"database-backups","public":false,"file_size_limit":52428800}')"
             if [ "$create_status" != "200" ] && [ "$create_status" != "201" ] && [ "$create_status" != "409" ]; then
               echo "::error::Could not create the private database-backups bucket (HTTP $create_status)"
               exit 1
