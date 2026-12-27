@@ -153,7 +153,7 @@ jobs:
           Never experiment with restore commands against the live production database.
 
           1. Decrypt this archive with the same BACKUP_ENCRYPTION_PASSPHRASE secret:
-             openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -pass env:BACKUP_ENCRYPTION_PASSPHRASE -in fundscope-production-backup.tar.gz.enc | tar -xz
+             openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -pass env:BACKUP_ENCRYPTION_PASSPHRASE -in fundscope-production-backup.tar.gz.gpg | tar -xz
           2. Review backup-manifest.json and confirm the target PostgreSQL major version.
           3. Restore using the target project's connection string:
              psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql --dbname "$TARGET_DATABASE_URL"
@@ -165,15 +165,17 @@ jobs:
           complete project clone. Keep the encryption passphrase separately from the archive.
           EOF
           tar -czf fundscope-production-backup.tar.gz roles.sql schema.sql data.sql backup-manifest.json RESTORE.md
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -md sha256 \
-            -pass env:BACKUP_ENCRYPTION_PASSPHRASE \
-            -in fundscope-production-backup.tar.gz \
-            -out fundscope-production-backup.tar.gz.enc
-          # Verify decryption and archive integrity before publishing the artifact.
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
-            -pass env:BACKUP_ENCRYPTION_PASSPHRASE \
-            -in fundscope-production-backup.tar.gz.enc | tar -tzf - >/dev/null
-          sha256sum fundscope-production-backup.tar.gz.enc > fundscope-production-backup.tar.gz.enc.sha256
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \
+            --symmetric --cipher-algo AES256 --force-mdc \
+            --s2k-digest-algo SHA512 --s2k-count 65011712 \
+            --output fundscope-production-backup.tar.gz.gpg \
+            fundscope-production-backup.tar.gz
+          # Verify authenticated decryption and archive integrity before publishing.
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \
+            --decrypt fundscope-production-backup.tar.gz.gpg | tar -tzf - >/dev/null
+          sha256sum fundscope-production-backup.tar.gz.gpg > fundscope-production-backup.tar.gz.gpg.sha256
           rm -f roles.sql schema.sql data.sql backup-manifest.json RESTORE.md fundscope-production-backup.tar.gz
 
       - name: Upload encrypted backup artifact
@@ -181,8 +183,8 @@ jobs:
         with:
           name: fundscope-production-backup-${{ github.run_id }}
           path: |
-            fundscope-production-backup.tar.gz.enc
-            fundscope-production-backup.tar.gz.enc.sha256
+            fundscope-production-backup.tar.gz.gpg
+            fundscope-production-backup.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
