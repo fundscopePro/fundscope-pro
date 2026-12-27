@@ -7,7 +7,7 @@ write overhead without adding a query capability.
 
 from alembic import op
 
-revision = "0012_drop_duplicate_provider_code_index"
+revision = "0012_provider_idx_cleanup"
 down_revision = "0011_scheme_metadata_hardening"
 branch_labels = None
 depends_on = None
