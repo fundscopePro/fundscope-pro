@@ -138,6 +138,7 @@ jobs:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: |
           set -euo pipefail
+          DATABASE_URL="${DATABASE_URL/postgresql+psycopg:/postgresql:}"
           supabase db dump --remote="$DATABASE_URL" --file roles.sql --role-only
           supabase db dump --remote="$DATABASE_URL" --file schema.sql
           supabase db dump --remote="$DATABASE_URL" --file data.sql --data-only --use-copy
