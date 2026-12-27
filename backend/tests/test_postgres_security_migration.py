@@ -273,6 +273,13 @@ def test_nav_source_evidence_and_reconciliation_events_are_database_immutable():
         with engine.begin() as connection:
             connection.execute(text("TRUNCATE TABLE scheme_metadata_snapshots"))
 
+    # Row-level UPDATE/DELETE triggers do not fire for TRUNCATE. Both append-only
+    # NAV evidence tables must have statement-level guards as well.
+    for table_name in ("nav_source_observations", "nav_reconciliation_events"):
+        with pytest.raises(DBAPIError):
+            with engine.begin() as connection:
+                connection.execute(text(f"TRUNCATE TABLE public.{table_name}"))
+
     engine.dispose()
 
 

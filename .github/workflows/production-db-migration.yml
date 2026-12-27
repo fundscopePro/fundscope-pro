@@ -71,7 +71,7 @@ jobs:
             echo "- Commit: $GITHUB_SHA"
             echo "- Change reason: $CHANGE_REASON"
             echo "- Backup/PITR confirmation: BACKUP VERIFIED"
-            echo "- Requested target: 0012_provider_idx_cleanup"
+            echo "- Requested target: 0013_nav_evidence_truncate"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify expected starting revision and migration head
@@ -98,8 +98,8 @@ jobs:
           PY
           HEADS="$(alembic heads)"
           echo "$HEADS"
-          if ! echo "$HEADS" | grep -q "0012_provider_idx_cleanup"; then
-            echo "::error::Expected Alembic head 0012_provider_idx_cleanup was not found."
+          if ! echo "$HEADS" | grep -q "0013_nav_evidence_truncate"; then
+            echo "::error::Expected Alembic head 0013_nav_evidence_truncate was not found."
             exit 1
           fi
 
@@ -122,10 +122,10 @@ jobs:
           with engine.connect() as connection:
               rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
 
-          if rows != ["0012_provider_idx_cleanup"]:
+          if rows != ["0013_nav_evidence_truncate"]:
               raise SystemExit(
-                  "Migration verification failed: expected 0012_provider_idx_cleanup, "
+                  "Migration verification failed: expected 0013_nav_evidence_truncate, "
                   f"found {rows!r}."
               )
-          print("Verified production database at 0012_provider_idx_cleanup.")
+          print("Verified production database at 0013_nav_evidence_truncate.")
           PY
