@@ -70,12 +70,13 @@ jobs:
           object_path="production/$timestamp/$filename"
 
           PG_DUMP_URL="$DATABASE_URL"
-          PG_DUMP_URL="${PG_DUMP_URL/postgresql+psycopg:\/\//postgresql://}"
+          PG_DUMP_URL="${PG_DUMP_URL/postgresql+psycopg:/postgresql:}"
           docker run --rm \
             -e DATABASE_URL="$PG_DUMP_URL" \
+            -e BACKUP_FILENAME="$filename" \
             -v "$RUNNER_TEMP:/backup" \
             postgres:17 \
-            sh -lc 'pg_dump "$DATABASE_URL" --format=custom --compress=6 --no-owner --no-acl --file="/backup/'"$filename"'"'
+            sh -lc 'pg_dump "$DATABASE_URL" --format=custom --compress=6 --no-owner --no-acl --file="/backup/$BACKUP_FILENAME"'
 
           test -s "$local_file"
           docker run --rm \
