@@ -136,9 +136,9 @@ jobs:
 
           {
             echo ""
-            echo "- Object: `database-backups/$object_path`"
+            echo "- Object: database-backups/$object_path"
             echo "- Size: $byte_size bytes"
-            echo "- SHA-256: `$checksum`"
-            echo "- Archive validation: `pg_restore --list` passed"
+            echo "- SHA-256: $checksum"
+            echo "- Archive validation: pg_restore --list passed"
             echo "- Download verification: SHA-256 matched"
           } >> "$GITHUB_STEP_SUMMARY"
