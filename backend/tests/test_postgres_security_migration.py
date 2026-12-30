@@ -387,3 +387,30 @@ def test_provider_code_uses_only_the_constraint_backed_unique_index():
     assert redundant_index is False
     assert constraint_index is True
     engine.dispose()
+
+
+@pytest.mark.skipif(
+    not os.getenv("FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"),
+    reason="requires the dedicated PostgreSQL security CI database",
+)
+def test_trigger_function_has_fixed_search_path_and_ingestion_fk_is_indexed():
+    engine = create_engine(os.environ["FUND_SCOPE_POSTGRES_SECURITY_TEST_URL"])
+    with engine.connect() as connection:
+        function_config = connection.execute(
+            text(
+                "SELECT proconfig FROM pg_proc "
+                "WHERE oid = 'public.reject_nav_evidence_mutation()'::regprocedure"
+            )
+        ).scalar_one()
+        index_exists = connection.execute(
+            text(
+                "SELECT to_regclass("
+                "'public.ix_nav_source_observations_ingestion_run_id'"
+                ") IS NOT NULL"
+            )
+        ).scalar_one()
+
+    assert function_config is not None
+    assert "search_path=pg_catalog" in function_config
+    assert index_exists is True
+    engine.dispose()
