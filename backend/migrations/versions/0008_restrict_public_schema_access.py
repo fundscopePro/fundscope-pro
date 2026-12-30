@@ -74,21 +74,32 @@ def upgrade():
         "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
     )
 
-    # supabase_admin exists on Supabase-managed projects but not on every
-    # PostgreSQL installation. Its schema-scoped client grants are removed,
-    # but its global PUBLIC function defaults are intentionally not changed:
-    # that role is Supabase-managed and may create functions outside public.
+    # Supabase-managed roles may exist without being members of the
+    # application migration role. PostgreSQL only permits changing another
+    # role's default privileges when the current role is a member of that role
+    # (or a superuser). Do not make the entire transactional migration fail on
+    # Supabase projects where postgres cannot assume supabase_admin. App-owned
+    # objects are created by postgres and are covered by the defaults above.
+    # When the deployment role is authorized to manage supabase_admin defaults,
+    # harden its public-schema defaults as well; otherwise leave platform-owned
+    # defaults untouched rather than attempting an unauthorized role change.
     op.execute(
         """
-        DO $$
+        DO $migration$
         BEGIN
-            IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'supabase_admin') THEN
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
+            IF EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_roles
+                WHERE rolname = 'supabase_admin'
+            ) THEN
+                IF pg_has_role(current_user, 'supabase_admin', 'MEMBER') THEN
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
+                END IF;
             END IF;
         END
-        $$
+        $migration$
         """
     )
 
