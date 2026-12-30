@@ -80,9 +80,9 @@ jobs:
           with engine.connect() as connection:
               rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
 
-          if rows != ["0011_scheme_metadata_hardening"]:
+          if rows != ["0013_nav_evidence_truncate"]:
               raise SystemExit(
-                  "Refusing bootstrap: expected 0011_scheme_metadata_hardening, "
+                  "Refusing bootstrap: expected 0013_nav_evidence_truncate, "
                   f"found {rows!r}."
               )
           PY
