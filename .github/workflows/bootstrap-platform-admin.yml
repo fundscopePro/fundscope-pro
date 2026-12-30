@@ -80,9 +80,13 @@ jobs:
           with engine.connect() as connection:
               rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
 
-          if rows != ["0013_nav_evidence_truncate"]:
+          allowed_revisions = {
+              ("0013_nav_evidence_truncate",),
+              ("0014_database_linter_hardening",),
+          }
+          if tuple(rows) not in allowed_revisions:
               raise SystemExit(
-                  "Refusing bootstrap: expected 0013_nav_evidence_truncate, "
+                  "Refusing bootstrap: expected production revision 0013 or 0014, "
                   f"found {rows!r}."
               )
           PY
