@@ -23,6 +23,9 @@
 - The compatible backend is now deployed after schema verification. Future schema changes still require a fresh backup, review and explicit owner approval.
 - Private Supabase Storage bucket `raw-provider-archives` and its archive adapter are configured. A previous non-writing connectivity preflight confirmed database and storage reachability without fetching AMFI data or writing financial records.
 
+
+- Supabase Advisors on 2026-12-30 reported 13 INFO-level `rls_enabled_no_policy` findings. This is intentional: the browser does not use the Supabase Data API, and `anon`/`authenticated` have no direct table/sequence/function grants; public reads are served by FastAPI. Do not add permissive policies merely to silence the linter. Advisors also identified a mutable `search_path` on `reject_nav_evidence_mutation()` and a missing index on `nav_source_observations.ingestion_run_id`; migration `0014_database_linter_hardening` is proposed to address those two findings. The 31 unused-index notices are expected on empty, not-yet-ingested tables and must be reassessed after representative query workload exists rather than blindly dropped.
+
 ### Authentication and access control
 
 - Frontend public Supabase URL and publishable key are configured in Vercel. Render has server-side Supabase project URL and service-role key.
