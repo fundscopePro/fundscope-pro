@@ -196,8 +196,8 @@ jobs:
         with:
           name: fundscope-production-backup-${{ github.run_id }}
           path: |
-            fundscope-production-backup.tar.gz.gpg
-            fundscope-production-backup.tar.gz.gpg.sha256
+            backend/fundscope-production-backup.tar.gz.gpg
+            backend/fundscope-production-backup.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
