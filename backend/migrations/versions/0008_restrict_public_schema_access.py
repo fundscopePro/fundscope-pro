@@ -85,19 +85,21 @@ def upgrade():
     # defaults untouched rather than attempting an unauthorized role change.
     op.execute(
         """
-        DO $
+        DO $migration$
         BEGIN
             IF EXISTS (
                 SELECT 1
                 FROM pg_catalog.pg_roles
                 WHERE rolname = 'supabase_admin'
-            ) AND pg_has_role(current_user, 'supabase_admin', 'MEMBER') THEN
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
-                EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
+            ) THEN
+                IF pg_has_role(current_user, 'supabase_admin', 'MEMBER') THEN
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated';
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
+                    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated';
+                END IF;
             END IF;
         END
-        $
+        $migration$
         """
     )
 
