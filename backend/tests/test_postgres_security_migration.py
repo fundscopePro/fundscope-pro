@@ -83,6 +83,7 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 FROM pg_default_acl AS defaults
                 CROSS JOIN LATERAL aclexplode(defaults.defaclacl) AS acl
                 WHERE defaults.defaclnamespace = 'public'::regnamespace
+                  AND defaults.defaclrole = 'postgres'::regrole
                   AND acl.grantee::regrole::text IN ('anon', 'authenticated')
                   AND defaults.defaclobjtype IN ('r', 'S', 'f')
                 """
@@ -103,14 +104,22 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 "RETURNS integer LANGUAGE sql AS 'SELECT 1'"
             )
         )
-        connection.execute(text("SET ROLE supabase_admin"))
-        connection.execute(
-            text(
-                "CREATE TABLE public.security_default_supabase_admin_test "
-                "(id BIGSERIAL PRIMARY KEY)"
+        # Supabase's managed role is not always assumable by the migration
+        # connection. The migration hardens its defaults only when membership
+        # is available; platform-owned defaults remain outside the app role's
+        # authority otherwise.
+        can_manage_supabase_admin = connection.execute(
+            text("SELECT pg_has_role(current_user, 'supabase_admin', 'MEMBER')")
+        ).scalar_one()
+        if can_manage_supabase_admin:
+            connection.execute(text("SET ROLE supabase_admin"))
+            connection.execute(
+                text(
+                    "CREATE TABLE public.security_default_supabase_admin_test "
+                    "(id BIGSERIAL PRIMARY KEY)"
+                )
             )
-        )
-        connection.execute(text("RESET ROLE"))
+            connection.execute(text("RESET ROLE"))
 
         for function in ("security_default_postgres_function_test()",):
             for role in ("anon", "authenticated"):
@@ -120,10 +129,11 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
                 ).scalar_one()
                 assert allowed is False, f"{role} can execute future function {function}"
 
-        for table in (
-            "security_default_postgres_test",
-            "security_default_supabase_admin_test",
-        ):
+        future_tables = ["security_default_postgres_test"]
+        if can_manage_supabase_admin:
+            future_tables.append("security_default_supabase_admin_test")
+
+        for table in future_tables:
             for role in ("anon", "authenticated"):
                 allowed = connection.execute(
                     text("SELECT has_table_privilege(:role, :table_name, 'SELECT')"),
@@ -144,8 +154,12 @@ def test_public_schema_client_roles_have_no_table_or_future_object_access():
 
         connection.execute(
             text(
-                "DROP TABLE public.security_default_postgres_test, "
-                "public.security_default_supabase_admin_test"
+                "DROP TABLE public.security_default_postgres_test"
+                + (
+                    ", public.security_default_supabase_admin_test"
+                    if can_manage_supabase_admin
+                    else ""
+                )
             )
         )
         connection.execute(
