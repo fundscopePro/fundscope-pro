@@ -99,7 +99,7 @@ jobs:
           HEADS="$(alembic heads)"
           echo "$HEADS"
           if ! echo "$HEADS" | grep -q "0014_database_linter_hardening"; then
-            echo "::error::Expected Alembic head 0013_nav_evidence_truncate was not found."
+            echo "::error::Expected Alembic head 0014_database_linter_hardening was not found."
             exit 1
           fi
 
