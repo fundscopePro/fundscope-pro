@@ -71,7 +71,7 @@ jobs:
             echo "- Commit: $GITHUB_SHA"
             echo "- Change reason: $CHANGE_REASON"
             echo "- Backup/PITR confirmation: BACKUP VERIFIED"
-            echo "- Requested target: 0013_nav_evidence_truncate"
+            echo "- Requested target: 0014_database_linter_hardening"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify expected starting revision and migration head
@@ -90,16 +90,16 @@ jobs:
           with engine.connect() as connection:
               rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
 
-          if rows != ["0003_data_quality_checks"]:
+          if rows != ["0013_nav_evidence_truncate"]:
               raise SystemExit(
-                  "Refusing migration: expected exactly 0003_data_quality_checks, "
+                  "Refusing migration: expected exactly 0013_nav_evidence_truncate, "
                   f"found {rows!r}. Stop and reconcile database state."
               )
           PY
           HEADS="$(alembic heads)"
           echo "$HEADS"
-          if ! echo "$HEADS" | grep -q "0013_nav_evidence_truncate"; then
-            echo "::error::Expected Alembic head 0013_nav_evidence_truncate was not found."
+          if ! echo "$HEADS" | grep -q "0014_database_linter_hardening"; then
+            echo "::error::Expected Alembic head 0014_database_linter_hardening was not found."
             exit 1
           fi
 
@@ -122,10 +122,10 @@ jobs:
           with engine.connect() as connection:
               rows = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
 
-          if rows != ["0013_nav_evidence_truncate"]:
+          if rows != ["0014_database_linter_hardening"]:
               raise SystemExit(
-                  "Migration verification failed: expected 0013_nav_evidence_truncate, "
+                  "Migration verification failed: expected 0014_database_linter_hardening, "
                   f"found {rows!r}."
               )
-          print("Verified production database at 0013_nav_evidence_truncate.")
+          print("Verified production database at 0014_database_linter_hardening.")
           PY
