@@ -11,8 +11,9 @@
 - Implemented in main: AMFI MF/SIF parser and archive-first ingestion foundation, immutable raw archive metadata, effective-dated scheme identifiers and metadata snapshots, linked ingestion quality checks, and rollback/idempotency safeguards.
 - Implemented in main: public read-only APIs for scheme search, scheme profiles, NAV history, source register and aggregate data transparency.
 - Implemented in main: MF/SIF catalogue, metadata screener, exact-date raw NAV comparison and Data Transparency UI.
-- Not yet implemented: verified total-return analytics, benchmark/TRI mapping, portfolio/watchlist persistence, user authentication/RLS, advisor-client workspaces, licensed holdings/AUM/TER data, and production launch controls.
-- Merging code does not mean it is deployed. Render automatic deployment is disabled; production schema is not verified beyond revision `0003_data_quality_checks`.
+- Implemented in code but not yet fully released/validated: email/password authentication, server-side identity and role checks, platform-admin role management, Data Steward review workflow, and the versioned calculation engine. Production Auth configuration, initial administrator bootstrap and end-to-end authorization validation remain outstanding.
+- Not yet implemented or not yet licensed/production-ready: verified total-return inputs and benchmark/TRI mapping, private portfolio/watchlist persistence, advisor-client workspaces, licensed holdings/AUM/TER data, and public-launch controls.
+- Production Supabase schema is verified at Alembic revision `0014_database_linter_hardening`. The frontend production deployment is READY at main commit `8150ceeb6abde319ef0a99a447c0c2b0d5f0ab19`. Render automatic deployment is disabled; its latest recorded successful deployment is still on earlier commit `f4b8660aee6450e0bafb6aa84315ef8ff9ea8b6d`. Deployment and `/readyz` verification for the latest backend commit remain outstanding.
 - Production ingestion remains paused and requires separate explicit authorization.
 
 ## System flow
