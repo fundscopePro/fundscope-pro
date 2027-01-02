@@ -31,6 +31,7 @@ jobs:
       postgres:
         image: supabase/postgres:17.12.0.013
         env:
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: restore-drill-only
           POSTGRES_DB: fundscope_restore_drill
         ports:
@@ -65,8 +66,8 @@ jobs:
           test -s restore-input/fundscope-production-backup.tar.gz.gpg.sha256
           cd restore-input
           sha256sum --check fundscope-production-backup.tar.gz.gpg.sha256
-          gpg --batch --yes --pinentry-mode loopback \\
-            --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \\
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \
             --decrypt fundscope-production-backup.tar.gz.gpg | tar -xzf -
           test -s backup-manifest.json
           test -s roles.sql
@@ -102,15 +103,49 @@ jobs:
           )
           PY
 
+      - name: Reconcile Supabase platform roles in the isolated target
+        working-directory: restore-input
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          url = os.environ["TARGET_DATABASE_URL"]
+          existing = subprocess.check_output(
+              ["psql", url, "--no-psqlrc", "--tuples-only", "--no-align",
+               "--command", "SELECT rolname FROM pg_roles"],
+              text=True,
+          ).splitlines()
+          existing = {name.strip() for name in existing if name.strip()}
+          source = Path("roles.sql").read_text()
+          pattern = re.compile(r'(?im)^CREATE ROLE ("(?:[^"]|"")*"|[^;\s]+);\s*$')
+          removed = 0
+
+          def keep_if_missing(match):
+              global removed
+              token = match.group(1)
+              name = token[1:-1].replace('""', '"') if token.startswith('"') else token
+              if name in existing:
+                  removed += 1
+                  return f"-- Existing Supabase platform role retained: {token}"
+              return match.group(0)
+
+          Path("roles.restore.sql").write_text(pattern.sub(keep_if_missing, source))
+          print(f"Retained target-provided roles; skipped {removed} duplicate CREATE ROLE statements.")
+          PY
+
       - name: Restore roles, schema and data into ephemeral Supabase PostgreSQL
         working-directory: restore-input
         run: |
           set -euo pipefail
-          psql --single-transaction --variable ON_ERROR_STOP=1 \\
-            --file roles.sql \\
-            --file schema.sql \\
-            --command 'SET session_replication_role = replica' \\
-            --file data.sql \\
+          psql --single-transaction --variable ON_ERROR_STOP=1 \
+            --file roles.restore.sql \
+            --file schema.sql \
+            --command 'SET session_replication_role = replica' \
+            --file data.sql \
             --dbname "$TARGET_DATABASE_URL"
 
       - name: Verify restored database
@@ -135,7 +170,7 @@ jobs:
             END IF;
           END $$;
           SQL
-          psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \\
+          psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
             --command "SELECT 'restored_revision=' || version_num FROM public.alembic_version; SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
           echo "Restore drill passed in an ephemeral GitHub Actions PostgreSQL service."
           echo "Scope limitation: this historical backup predates the first Auth user and does not restore Supabase Auth, Storage objects, project settings, Edge Functions, secrets, or provider configuration." >> "$GITHUB_STEP_SUMMARY"
