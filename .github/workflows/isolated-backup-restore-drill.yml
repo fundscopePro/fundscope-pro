@@ -143,7 +143,7 @@ jobs:
           print(f"Retained target-provided roles; skipped {removed} duplicate CREATE ROLE statements.")
           PY
 
-      - name: Exclude managed Auth data from the isolated application restore
+      - name: Keep application data only for the isolated restore
         working-directory: restore-input
         run: |
           set -euo pipefail
@@ -151,53 +151,91 @@ jobs:
           import re
           from pathlib import Path
 
-          source = Path("data.sql").read_text(encoding="utf-8")
-          lines = source.splitlines(keepends=True)
-          output = []
-          skipping_copy = False
-          skipped_lines = 0
-          skipped_blocks = 0
-          skipped_tables = []
-
-          # The historical Supabase-managed Auth schema is not reproduced by
-          # the disposable PostgreSQL target. Exclude only data statements
-          # targeting auth.*; preserve public/application data verbatim.
-          copy_start = re.compile(
-              r'^COPY\s+"?auth"?\."?([^"\s(]+)"?\s*\(', re.IGNORECASE
+          # The disposable PostgreSQL service is not a complete Supabase
+          # platform. Restore application-owned public data only; omit data
+          # from platform-managed schemas such as auth, storage, realtime,
+          # vault and extensions. The full schema dump is still restored.
+          identifier = r'(?:"((?:[^"]|"")*)"|([A-Za-z_][A-Za-z0-9_$]*))'
+          copy_re = re.compile(
+              r'^COPY\\s+' + identifier + r'\\.' + identifier + r'\\s*\\(',
+              re.IGNORECASE,
           )
-          insert_start = re.compile(
-              r'^INSERT\s+INTO\s+"?auth"?\."?([^"\s(]+)"?\b', re.IGNORECASE
+          insert_re = re.compile(
+              r'^INSERT\\s+INTO\\s+' + identifier + r'\\.' + identifier + r'\\b',
+              re.IGNORECASE,
           )
 
-          for line in lines:
-              if skipping_copy:
-                  skipped_lines += 1
-                  if line.strip() == r"\.":
-                      skipping_copy = False
-                  continue
-              match = copy_start.match(line)
-              if match:
-                  skipping_copy = True
-                  skipped_blocks += 1
-                  skipped_tables.append(match.group(1))
-                  skipped_lines += 1
-                  continue
-              insert = insert_start.match(line)
-              if insert:
-                  raise SystemExit(
-                      "Unexpected INSERT-form managed Auth data for table "
-                      f"{insert.group(1)!r}; refusing unsafe filtering."
-                  )
-              output.append(line)
+          def group_value(match, first, second):
+              value = match.group(first) if match.group(first) is not None else match.group(second)
+              return value.replace('""', '"')
 
-          if skipping_copy:
-              raise SystemExit("A managed Auth COPY block was not terminated.")
-          Path("data.sql").write_text("".join(output), encoding="utf-8")
+          def filter_dump(source):
+              output = []
+              skipping = False
+              skipped = []
+              for number, line in enumerate(source.splitlines(keepends=True), 1):
+                  if skipping:
+                      if line.strip() == r"\\.":
+                          skipping = False
+                      continue
+
+                  match = copy_re.match(line)
+                  if match:
+                      schema = group_value(match, 1, 2).lower()
+                      table = group_value(match, 3, 4)
+                      if schema != "public":
+                          skipping = True
+                          skipped.append(f"{schema}.{table}")
+                      else:
+                          output.append(line)
+                      continue
+
+                  if line.lstrip().upper().startswith("COPY "):
+                      raise SystemExit(
+                          f"Unrecognized COPY statement at data.sql line {number}; refusing partial restore."
+                      )
+
+                  insert = insert_re.match(line)
+                  if insert:
+                      schema = group_value(insert, 1, 2).lower()
+                      if schema != "public":
+                          raise SystemExit(
+                              f"Unexpected INSERT-form non-public data for {schema!r} "
+                              f"at data.sql line {number}; refusing unsafe filtering."
+                          )
+                  elif line.lstrip().upper().startswith("INSERT INTO "):
+                      raise SystemExit(
+                          f"Unrecognized INSERT statement at data.sql line {number}; refusing partial restore."
+                      )
+
+                  output.append(line)
+
+              if skipping:
+                  raise SystemExit("A non-public COPY block was not terminated.")
+              return "".join(output), skipped
+
+          # Exercise quoted/unquoted names, platform schemas and public retention
+          # before touching the real extracted dump.
+          fixture = (
+              'COPY public.funds (id) FROM stdin;\\n1\\n\\.\\n'
+              'COPY auth.users (id) FROM stdin;\\nsecret\\n\\.\\n'
+              'COPY "storage"."buckets" (id) FROM stdin;\\nbucket\\n\\.\\n'
+              'COPY realtime.messages (id) FROM stdin;\\nmessage\\n\\.\\n'
+          )
+          filtered_fixture, skipped_fixture = filter_dump(fixture)
+          assert 'COPY public.funds' in filtered_fixture
+          assert 'secret' not in filtered_fixture and 'bucket' not in filtered_fixture
+          assert 'message' not in filtered_fixture
+          assert set(skipped_fixture) == {'auth.users', 'storage.buckets', 'realtime.messages'}
+
+          path = Path("data.sql")
+          filtered, skipped = filter_dump(path.read_text(encoding="utf-8"))
+          path.write_text(filtered, encoding="utf-8")
           print(
-              f"Excluded {skipped_blocks} managed auth.* COPY block(s) "
-              f"({skipped_lines} lines; tables={sorted(set(skipped_tables))}); "
-              "public/application data was preserved."
+              f"Kept public application data; excluded {len(skipped)} non-public "
+              f"COPY blocks: {sorted(skipped)}"
           )
+          print("Filter self-tests passed; public data blocks were retained.")
           PY
 
       - name: Restore roles, schema and data into ephemeral Supabase PostgreSQL
