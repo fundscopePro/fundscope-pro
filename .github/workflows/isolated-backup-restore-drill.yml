@@ -30,17 +30,18 @@ jobs:
     services:
       postgres:
         image: supabase/postgres:17.12.0.013
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fundscope_restore_drill"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: restore-drill-only
           POSTGRES_DB: fundscope_restore_drill
         ports:
           - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fundscope_restore_drill"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
+        command: postgres -c config_file=/etc/postgresql/postgresql.conf
     env:
       PGPASSWORD: restore-drill-only
       TARGET_DATABASE_URL: postgresql://postgres:restore-drill-only@localhost:5432/fundscope_restore_drill
