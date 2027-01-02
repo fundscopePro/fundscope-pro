@@ -102,7 +102,7 @@ jobs:
                   f"auth_users={auth_users!r}, storage_objects={storage_objects!r}"
               )
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write(f"EXPECTED_DATABASE_REVISION={revision}\\n")
+              env_file.write(f"EXPECTED_DATABASE_REVISION={revision}\n")
           print(
               f"Manifest validated: revision={revision}, "
               "PostgreSQL major=17, Auth users=0, Storage objects=0."
