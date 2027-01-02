@@ -157,11 +157,11 @@ jobs:
           # vault and extensions. The full schema dump is still restored.
           identifier = r'(?:"((?:[^"]|"")*)"|([A-Za-z_][A-Za-z0-9_$]*))'
           copy_re = re.compile(
-              r'^COPY\\s+' + identifier + r'\\.' + identifier + r'\\s*\\(',
+              r'^COPY\s+' + identifier + r'\.' + identifier + r'\s*\(',
               re.IGNORECASE,
           )
           insert_re = re.compile(
-              r'^INSERT\\s+INTO\\s+' + identifier + r'\\.' + identifier + r'\\b',
+              r'^INSERT\s+INTO\s+' + identifier + r'\.' + identifier + r'\b',
               re.IGNORECASE,
           )
 
@@ -175,7 +175,7 @@ jobs:
               skipped = []
               for number, line in enumerate(source.splitlines(keepends=True), 1):
                   if skipping:
-                      if line.strip() == r"\\.":
+                      if line.strip() == r"\.":
                           skipping = False
                       continue
 
@@ -217,10 +217,10 @@ jobs:
           # Exercise quoted/unquoted names, platform schemas and public retention
           # before touching the real extracted dump.
           fixture = (
-              'COPY public.funds (id) FROM stdin;\\n1\\n\\.\\n'
-              'COPY auth.users (id) FROM stdin;\\nsecret\\n\\.\\n'
-              'COPY "storage"."buckets" (id) FROM stdin;\\nbucket\\n\\.\\n'
-              'COPY realtime.messages (id) FROM stdin;\\nmessage\\n\\.\\n'
+              'COPY public.funds (id) FROM stdin;\n1\n\.\n'
+              'COPY auth.users (id) FROM stdin;\nsecret\n\.\n'
+              'COPY "storage"."buckets" (id) FROM stdin;\nbucket\n\.\n'
+              'COPY realtime.messages (id) FROM stdin;\nmessage\n\.\n'
           )
           filtered_fixture, skipped_fixture = filter_dump(fixture)
           assert 'COPY public.funds' in filtered_fixture
