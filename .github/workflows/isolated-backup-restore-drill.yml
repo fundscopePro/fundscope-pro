@@ -159,12 +159,12 @@ jobs:
           skipped_blocks = 0
 
           copy_start = re.compile(
-              r'^COPY\\s+"?auth"?\\."?audit_log_entries"?\\s*\\(', re.IGNORECASE
+              r'^COPY\s+"?auth"?\."?audit_log_entries"?\s*\(', re.IGNORECASE
           )
           for line in lines:
               if skipping_copy:
                   skipped_lines += 1
-                  if line.strip() == r"\\.":
+                  if line.strip() == r"\.":
                       skipping_copy = False
                   continue
               if copy_start.match(line):
@@ -172,7 +172,7 @@ jobs:
                   skipped_blocks += 1
                   skipped_lines += 1
                   continue
-              if re.match(r'^INSERT\\s+INTO\\s+"?auth"?\\."?audit_log_entries"?\\b',
+              if re.match(r'^INSERT\s+INTO\s+"?auth"?\."?audit_log_entries"?\b',
                           line, re.IGNORECASE):
                   raise SystemExit(
                       "Unexpected INSERT-form Auth audit log data; refusing unsafe filtering."
