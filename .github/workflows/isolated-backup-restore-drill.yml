@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           manifest = json.loads(Path("backup-manifest.json").read_text())
