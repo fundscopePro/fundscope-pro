@@ -41,7 +41,6 @@ jobs:
           POSTGRES_DB: fundscope_restore_drill
         ports:
           - 5432:5432
-        command: postgres -c config_file=/etc/postgresql/postgresql.conf
     env:
       PGPASSWORD: restore-drill-only
       TARGET_DATABASE_URL: postgresql://postgres:restore-drill-only@localhost:5432/fundscope_restore_drill
