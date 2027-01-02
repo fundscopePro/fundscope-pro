@@ -1,0 +1,36 @@
+# Isolated production backup restore drill
+
+## Purpose and safety boundary
+
+The **Isolated production backup restore drill** workflow downloads one previously uploaded encrypted backup artifact, verifies its SHA-256 sidecar, decrypts it with the GitHub production-environment passphrase, and restores the logical database into a disposable Supabase PostgreSQL container running only inside that GitHub Actions job.
+
+It does not connect to the production database, create or modify a Supabase project, change Auth users, change production roles, run migrations against production, or touch the older unrelated Supabase project. The temporary PostgreSQL service is discarded when the job ends.
+
+## Current historical artifact
+
+The default source run is `52809807294`, artifact `fundscope-production-backup-52809807294`. It was created at Alembic revision `0014_database_linter_hardening` and remains subject to GitHub's artifact expiration date. The workflow validates the manifest before attempting restore.
+
+**Important limitation:** this backup predates the first production Supabase Auth account. It has zero Auth users and zero Storage objects. The drill proves only that the encrypted logical database archive can be decrypted and restored; it does not prove Auth-user, Storage-object, Supabase project-settings, Edge Function, secret, or email-provider recovery. Do not describe it as a complete Supabase project recovery test.
+
+## Run the drill
+
+1. Merge the workflow and this runbook to `main`.
+2. Open GitHub **Actions → Isolated production backup restore drill → Run workflow**.
+3. Select branch `main`.
+4. Enter `RESTORE-DRILL` in the confirmation field.
+5. Keep source run ID `52809807294` unless intentionally testing another retained artifact from this repository.
+6. Run the workflow and approve the protected `production` environment if GitHub requests it.
+7. Confirm the job reports checksum verification, authenticated GPG decryption, manifest validation, successful restore, and the final Alembic revision/table-count checks.
+
+The workflow needs the existing production-environment secret `BACKUP_ENCRYPTION_PASSPHRASE`. It does not need `PRODUCTION_DATABASE_URL`, Supabase service-role keys, or any production database credential.
+
+## Success criteria
+
+- Artifact checksum matches its sidecar.
+- GPG authenticated decryption succeeds.
+- Manifest revision is exactly `0014_database_linter_hardening` and PostgreSQL major version is 17.
+- Manifest confirms zero Auth users and zero Storage objects for this historical artifact.
+- Roles, schema and data restore into the disposable Supabase PostgreSQL target.
+- The restored Alembic revision and public table inventory pass verification.
+
+A successful drill is evidence for this specific historical logical backup and restore target only. It does not remove the need to implement a current Auth-aware backup path before the next production migration.
