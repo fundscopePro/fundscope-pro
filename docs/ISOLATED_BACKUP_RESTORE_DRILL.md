@@ -30,7 +30,7 @@ The workflow needs the existing production-environment secret `BACKUP_ENCRYPTION
 - GPG authenticated decryption succeeds.
 - Manifest revision is exactly `0013_nav_evidence_truncate` (the selected artifact's actual snapshot) and PostgreSQL major version is 17.
 - Manifest confirms zero Auth users and zero Storage objects for this historical artifact.
-- Roles, schema and data restore into the disposable Supabase PostgreSQL target.
+- Roles, schema and application data restore into the disposable Supabase PostgreSQL target; incompatible managed `auth.audit_log_entries` rows are excluded from this application-data drill.
 - The restored Alembic revision exactly matches the backup manifest and the public table inventory passes verification.
 
 A successful drill is evidence for this specific historical logical backup and restore target only. It does not remove the need to implement a current Auth-aware backup path before the next production migration.
