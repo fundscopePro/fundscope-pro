@@ -12,6 +12,14 @@ The default source run is `52809807294`, artifact `fundscope-production-backup-5
 
 **Important limitation:** this backup predates the first production Supabase Auth account. It has zero Auth users and zero Storage objects. The drill proves only that the encrypted logical database archive can be decrypted and restored; it does not prove Auth-user, Storage-object, Supabase project-settings, Edge Function, secret, or email-provider recovery. Do not describe it as a complete Supabase project recovery test.
 
+## Latest verified result (2027-01-02)
+
+- GitHub Actions run: [#6 / 53304909719](https://github.com/fundscopePro/fundscope-pro/actions/runs/53304909719), completed successfully on workflow commit `e9ad9d299bc08b10eacee3caeb1fc1f0802649c1`.
+- All 13 job steps passed, including artifact download, SHA-256 verification, authenticated decryption, manifest validation, managed-role reconciliation, public-data filtering, restore and post-restore checks.
+- Restored Alembic revision: `0013_nav_evidence_truncate` (matches the selected historical backup manifest).
+- Restored public base tables: `13`.
+- Scope: the run restored the historical public/application database data into disposable PostgreSQL. It deliberately excluded data rows from non-public schemas. It does not validate the current production Auth user or full Supabase platform recovery.
+
 ## Run the drill
 
 1. Merge the workflow and this runbook to `main`.
@@ -33,4 +41,4 @@ The workflow needs the existing production-environment secret `BACKUP_ENCRYPTION
 - Roles, schema and application data restore into the disposable Supabase PostgreSQL target; all non-`public` schema data rows (including managed `auth.*`, `storage.*`, `realtime.*`, `vault.*` and extension schemas) are excluded from this application-data drill; `public` application data remains included. The workflow self-tests its COPY-block filter before processing the dump.
 - The restored Alembic revision exactly matches the backup manifest and the public table inventory passes verification.
 
-A successful drill is evidence for this specific historical logical backup and restore target only. It does not remove the need to implement a current Auth-aware backup path before the next production migration.
+A successful drill is evidence for this specific historical logical backup and restore target only. Because the selected backup is at revision `0013_nav_evidence_truncate`, it is not a current backup of production at revision `0014_database_linter_hardening` and predates the first Auth user. It does not remove the need to implement and verify a current Auth-aware backup path before the next production migration.
