@@ -42,6 +42,6 @@ It does not contain Supabase project settings, Auth provider configuration, API 
 
 Only after the backup workflow succeeds, the owner checks the GitHub Actions summary for the captured Alembic revision and successful GPG/SHA-256 verification, downloads and retains the encrypted artifact plus its sidecar, and keeps the passphrase separately. Confirm the summary revision matches the live production revision. No local terminal is required for this verification.
 
-Then, and only then, the owner may manually dispatch **Production database migration** from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, and provide a meaningful change reason. That workflow independently verifies the live starting revision is exactly `0003_data_quality_checks` and the repository head is `0013_nav_evidence_truncate`.
+Then, and only then, the owner may manually dispatch **Production database migration** from `main`, enter `MIGRATE` and `BACKUP VERIFIED` exactly, and provide a meaningful change reason. That workflow independently verifies the live starting revision is exactly `0013_nav_evidence_truncate` and the repository head is `0014_database_linter_hardening`.
 
 A generic “continue” is not production migration authorization. Live MF/SIF ingestion remains separately paused and requires its own explicit authorization.
