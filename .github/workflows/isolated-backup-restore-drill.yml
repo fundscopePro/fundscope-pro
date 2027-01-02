@@ -163,16 +163,16 @@ jobs:
           # the disposable PostgreSQL target. Exclude only data statements
           # targeting auth.*; preserve public/application data verbatim.
           copy_start = re.compile(
-              r'^COPY\\s+"?auth"?\\."?([^"\\s(]+)"?\\s*\\(', re.IGNORECASE
+              r'^COPY\s+"?auth"?\."?([^"\s(]+)"?\s*\(', re.IGNORECASE
           )
           insert_start = re.compile(
-              r'^INSERT\\s+INTO\\s+"?auth"?\\."?([^"\\s(]+)"?\\b', re.IGNORECASE
+              r'^INSERT\s+INTO\s+"?auth"?\."?([^"\s(]+)"?\b', re.IGNORECASE
           )
 
           for line in lines:
               if skipping_copy:
                   skipped_lines += 1
-                  if line.strip() == r"\\.":
+                  if line.strip() == r"\.":
                       skipping_copy = False
                   continue
               match = copy_start.match(line)
