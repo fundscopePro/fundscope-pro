@@ -31,19 +31,19 @@ jobs:
       postgres:
         image: supabase/postgres:17.12.0.013
         options: >-
-          --health-cmd "pg_isready -U postgres -d fundscope_restore_drill"
+          --health-cmd "pg_isready -U supabase_admin -d fundscope_restore_drill"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: supabase_admin
           POSTGRES_PASSWORD: restore-drill-only
           POSTGRES_DB: fundscope_restore_drill
         ports:
           - 5432:5432
     env:
       PGPASSWORD: restore-drill-only
-      TARGET_DATABASE_URL: postgresql://postgres:restore-drill-only@localhost:5432/fundscope_restore_drill
+      TARGET_DATABASE_URL: postgresql://supabase_admin:restore-drill-only@localhost:5432/fundscope_restore_drill
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
