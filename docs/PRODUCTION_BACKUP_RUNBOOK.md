@@ -27,7 +27,7 @@ The artifact expires after 30 days, so download it promptly.
 
 ## Scope and safety checks
 
-The workflow records the PostgreSQL version, Alembic revision and Storage bucket configuration in the encrypted manifest. It refuses to run if either `auth.users` or `storage.objects` contains rows, because the Supabase CLI logical dump excludes Supabase-managed Auth and Storage schemas and does not export Storage object bytes. The current production project was verified with zero Auth users and zero Storage objects.
+The workflow records the PostgreSQL version, Alembic revision and Storage bucket configuration in the encrypted manifest. It refuses to run if either `auth.users` or `storage.objects` contains rows, because the Supabase CLI logical dump excludes Supabase-managed Auth and Storage schemas and does not export Storage object bytes. The previously retained backup was created before the first production Auth account was registered and therefore reflects the earlier zero-user state. A current read-only inventory on 2027-01-02 found 1 Auth user and 0 Storage objects. Until an approved Auth-aware backup method is implemented, the existing workflow will correctly refuse to create a new backup. Do not treat the older artifact as a backup of the current Auth state.
 
 The backup contains:
 - Custom database roles.
