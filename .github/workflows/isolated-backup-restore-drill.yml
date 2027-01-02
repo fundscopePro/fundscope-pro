@@ -1,0 +1,177 @@
+name: Isolated production backup restore drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RESTORE-DRILL to restore the selected historical backup into an ephemeral CI database"
+        required: true
+        type: string
+      source_run_id:
+        description: "GitHub Actions run ID containing the encrypted backup artifact"
+        required: true
+        default: "52809807294"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: fundscope-isolated-restore-drill
+  cancel-in-progress: false
+
+jobs:
+  restore-drill:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm == 'RESTORE-DRILL' }}
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fundscope_restore_drill"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: restore-drill-only
+          POSTGRES_DB: fundscope_restore_drill
+        ports:
+          - 5432:5432
+        command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    env:
+      PGPASSWORD: restore-drill-only
+      TARGET_DATABASE_URL: postgresql://postgres:restore-drill-only@localhost:5432/fundscope_restore_drill
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download selected encrypted backup artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fundscope-production-backup-${{ inputs.source_run_id }}
+          path: restore-input
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify checksum and decrypt archive
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "${BACKUP_ENCRYPTION_PASSPHRASE:-}"
+          test -s restore-input/fundscope-production-backup.tar.gz.gpg
+          test -s restore-input/fundscope-production-backup.tar.gz.gpg.sha256
+          cd restore-input
+          sha256sum --check fundscope-production-backup.tar.gz.gpg.sha256
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file <(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE") \
+            --decrypt fundscope-production-backup.tar.gz.gpg | tar -xzf -
+          test -s backup-manifest.json
+          test -s roles.sql
+          test -s schema.sql
+          test -s data.sql
+          echo "Encrypted artifact checksum and authenticated decryption passed."
+
+      - name: Validate backup scope and target compatibility
+        working-directory: restore-input
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = json.loads(Path("backup-manifest.json").read_text())
+          revision = manifest.get("database_revision")
+          version = manifest.get("postgres_version", "")
+          auth_users = manifest.get("auth_users")
+          storage_objects = manifest.get("storage_objects")
+          if revision != "0014_database_linter_hardening":
+              raise SystemExit(f"Unexpected backup revision: {revision!r}")
+          if "PostgreSQL 17" not in version:
+              raise SystemExit(f"Backup is not PostgreSQL 17: {version!r}")
+          if auth_users != 0 or storage_objects != 0:
+              raise SystemExit(
+                  "This historical backup's documented scope changed: "
+                  f"auth_users={auth_users!r}, storage_objects={storage_objects!r}"
+              )
+          print(
+              "Manifest validated: revision=0014_database_linter_hardening, "
+              "PostgreSQL major=17, Auth users=0, Storage objects=0."
+          )
+          PY
+
+      - name: Reconcile Supabase platform roles in the isolated target
+        working-directory: restore-input
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          url = os.environ["TARGET_DATABASE_URL"]
+          existing = subprocess.check_output(
+              ["psql", url, "--no-psqlrc", "--tuples-only", "--no-align",
+               "--command", "SELECT rolname FROM pg_roles"],
+              text=True,
+          ).splitlines()
+          existing = {name.strip() for name in existing if name.strip()}
+          source = Path("roles.sql").read_text()
+          pattern = re.compile(r'(?im)^CREATE ROLE ("(?:[^"]|"")*"|[^;\s]+);\s*$')
+          removed = 0
+
+          def keep_if_missing(match):
+              global removed
+              token = match.group(1)
+              name = token[1:-1].replace('""', '"') if token.startswith('"') else token
+              if name in existing:
+                  removed += 1
+                  return f"-- Existing Supabase platform role retained: {token}"
+              return match.group(0)
+
+          Path("roles.restore.sql").write_text(pattern.sub(keep_if_missing, source))
+          print(f"Retained target-provided roles; skipped {removed} duplicate CREATE ROLE statements.")
+          PY
+
+      - name: Restore roles, schema and data into ephemeral Supabase PostgreSQL
+        working-directory: restore-input
+        run: |
+          set -euo pipefail
+          psql --single-transaction --variable ON_ERROR_STOP=1 \
+            --file roles.restore.sql \
+            --file schema.sql \
+            --command 'SET session_replication_role = replica' \
+            --file data.sql \
+            --dbname "$TARGET_DATABASE_URL"
+
+      - name: Verify restored database
+        run: |
+          set -euo pipefail
+          psql "$TARGET_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            restored_revision text;
+            public_table_count integer;
+          BEGIN
+            SELECT version_num INTO restored_revision FROM public.alembic_version;
+            IF restored_revision <> '0014_database_linter_hardening' THEN
+              RAISE EXCEPTION 'Unexpected restored Alembic revision: %', restored_revision;
+            END IF;
+
+            SELECT count(*) INTO public_table_count
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
+            IF public_table_count < 1 THEN
+              RAISE EXCEPTION 'No public tables were restored';
+            END IF;
+          END $$;
+          SQL
+          psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+            --command "SELECT 'restored_revision=' || version_num FROM public.alembic_version; SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+          echo "Restore drill passed in an ephemeral GitHub Actions PostgreSQL service."
+          echo "Scope limitation: this historical backup predates the first Auth user and does not restore Supabase Auth, Storage objects, project settings, Edge Functions, secrets, or provider configuration." >> "$GITHUB_STEP_SUMMARY"
