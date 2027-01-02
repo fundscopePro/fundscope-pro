@@ -143,7 +143,7 @@ jobs:
           print(f"Retained target-provided roles; skipped {removed} duplicate CREATE ROLE statements.")
           PY
 
-      - name: Exclude managed Auth audit-log rows from the isolated restore
+      - name: Exclude managed Auth data from the isolated application restore
         working-directory: restore-input
         run: |
           set -euo pipefail
@@ -157,34 +157,46 @@ jobs:
           skipping_copy = False
           skipped_lines = 0
           skipped_blocks = 0
+          skipped_tables = []
 
+          # The historical Supabase-managed Auth schema is not reproduced by
+          # the disposable PostgreSQL target. Exclude only data statements
+          # targeting auth.*; preserve public/application data verbatim.
           copy_start = re.compile(
-              r'^COPY\s+"?auth"?\."?audit_log_entries"?\s*\(', re.IGNORECASE
+              r'^COPY\s+"?auth"?\."?([^"\s(]+)"?\s*\(', re.IGNORECASE
           )
+          insert_start = re.compile(
+              r'^INSERT\s+INTO\s+"?auth"?\."?([^"\s(]+)"?\b', re.IGNORECASE
+          )
+
           for line in lines:
               if skipping_copy:
                   skipped_lines += 1
                   if line.strip() == r"\.":
                       skipping_copy = False
                   continue
-              if copy_start.match(line):
+              match = copy_start.match(line)
+              if match:
                   skipping_copy = True
                   skipped_blocks += 1
+                  skipped_tables.append(match.group(1))
                   skipped_lines += 1
                   continue
-              if re.match(r'^INSERT\s+INTO\s+"?auth"?\."?audit_log_entries"?\b',
-                          line, re.IGNORECASE):
+              insert = insert_start.match(line)
+              if insert:
                   raise SystemExit(
-                      "Unexpected INSERT-form Auth audit log data; refusing unsafe filtering."
+                      "Unexpected INSERT-form managed Auth data for table "
+                      f"{insert.group(1)!r}; refusing unsafe filtering."
                   )
               output.append(line)
 
           if skipping_copy:
-              raise SystemExit("Auth audit-log COPY block was not terminated.")
+              raise SystemExit("A managed Auth COPY block was not terminated.")
           Path("data.sql").write_text("".join(output), encoding="utf-8")
           print(
-              f"Excluded {skipped_blocks} managed auth.audit_log_entries COPY block(s) "
-              f"({skipped_lines} lines); application/public data remains unchanged."
+              f"Excluded {skipped_blocks} managed auth.* COPY block(s) "
+              f"({skipped_lines} lines; tables={sorted(set(skipped_tables))}); "
+              "public/application data was preserved."
           )
           PY
 
