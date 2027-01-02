@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           manifest = json.loads(Path("backup-manifest.json").read_text())
@@ -88,8 +89,11 @@ jobs:
           version = manifest.get("postgres_version", "")
           auth_users = manifest.get("auth_users")
           storage_objects = manifest.get("storage_objects")
-          if revision != "0014_database_linter_hardening":
-              raise SystemExit(f"Unexpected backup revision: {revision!r}")
+          # The retained encrypted artifact predates migration 0014.
+          # Validate its actual snapshot revision and verify that exact revision
+          # after restore; never imply a historical backup contains later DDL.
+          if revision != "0013_nav_evidence_truncate":
+              raise SystemExit(f"Unexpected backup revision for selected artifact: {revision!r}")
           if "PostgreSQL 17" not in version:
               raise SystemExit(f"Backup is not PostgreSQL 17: {version!r}")
           if auth_users != 0 or storage_objects != 0:
@@ -97,8 +101,10 @@ jobs:
                   "This historical backup's documented scope changed: "
                   f"auth_users={auth_users!r}, storage_objects={storage_objects!r}"
               )
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"EXPECTED_DATABASE_REVISION={revision}\n")
           print(
-              "Manifest validated: revision=0014_database_linter_hardening, "
+              f"Manifest validated: revision={revision}, "
               "PostgreSQL major=17, Auth users=0, Storage objects=0."
           )
           PY
@@ -151,26 +157,20 @@ jobs:
       - name: Verify restored database
         run: |
           set -euo pipefail
-          psql "$TARGET_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          DECLARE
-            restored_revision text;
-            public_table_count integer;
-          BEGIN
-            SELECT version_num INTO restored_revision FROM public.alembic_version;
-            IF restored_revision <> '0014_database_linter_hardening' THEN
-              RAISE EXCEPTION 'Unexpected restored Alembic revision: %', restored_revision;
-            END IF;
-
-            SELECT count(*) INTO public_table_count
-            FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
-            IF public_table_count < 1 THEN
-              RAISE EXCEPTION 'No public tables were restored';
-            END IF;
-          END $$;
-          SQL
-          psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
-            --command "SELECT 'restored_revision=' || version_num FROM public.alembic_version; SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+          test -n "${EXPECTED_DATABASE_REVISION:-}"
+          restored_revision="$(psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+            --command 'SELECT version_num FROM public.alembic_version')"
+          if [ "$restored_revision" != "$EXPECTED_DATABASE_REVISION" ]; then
+            echo "::error::Restored revision $restored_revision does not match backup manifest $EXPECTED_DATABASE_REVISION."
+            exit 1
+          fi
+          public_table_count="$(psql "$TARGET_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+            --command "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")"
+          if [ "$public_table_count" -lt 1 ]; then
+            echo "::error::No public tables were restored."
+            exit 1
+          fi
+          echo "restored_revision=$restored_revision"
+          echo "public_tables=$public_table_count"
           echo "Restore drill passed in an ephemeral GitHub Actions PostgreSQL service."
           echo "Scope limitation: this historical backup predates the first Auth user and does not restore Supabase Auth, Storage objects, project settings, Edge Functions, secrets, or provider configuration." >> "$GITHUB_STEP_SUMMARY"
